@@ -1,0 +1,23 @@
+{
+    "name": "CozyGame.Editor",
+    "rootNamespace": "CozyGame.EditorTools",
+    "references": [
+        "CozyGame.Core",
+        "CozyGame.Characters",
+        "CozyGame.Lobby",
+        "CozyGame.MiniGames",
+        "CozyGame.Kart",
+        "CozyGame.NinjaSamurai"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

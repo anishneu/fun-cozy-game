@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2b28c52abb9e6e242971cf054145eaa3, type: 3}
+  m_Name: FriendRoster
+  m_EditorClassIdentifier: CozyGame.Lobby::CozyGame.Lobby.FriendRoster
+  friends:
+  - {fileID: 11400000, guid: f5c7ec5179fc2c342820c0cea9a3afef, type: 2}
+  - {fileID: 11400000, guid: 6d2a6ec6b525ecd45aec719168215b0a, type: 2}
+  - {fileID: 11400000, guid: 0a8a5976ce949ef47aef03f18e76322f, type: 2}
+  - {fileID: 11400000, guid: 605c436d4dbfbe34f8012a2efbbd98dd, type: 2}
+  - {fileID: 11400000, guid: 80c82bc0128b4284b819b0eae554889f, type: 2}
+  - {fileID: 11400000, guid: 566384e87a5b0384eb8e50a625c0e832, type: 2}

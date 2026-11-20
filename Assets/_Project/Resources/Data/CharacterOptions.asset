@@ -1,0 +1,83 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3cc84a18fcf99ed46affb427c30e7fb2, type: 3}
+  m_Name: CharacterOptions
+  m_EditorClassIdentifier: CozyGame.Characters::CozyGame.Characters.CharacterOptions
+  bodies:
+  - id: body_regular
+    label: Regular
+    height: 1
+    width: 1
+    headSize: 1
+  - id: body_tall
+    label: Tall
+    height: 1.12
+    width: 0.92
+    headSize: 1
+  - id: body_round
+    label: Round
+    height: 0.96
+    width: 1.3
+    headSize: 1
+  - id: body_small
+    label: Small
+    height: 0.85
+    width: 0.95
+    headSize: 1.12
+  hairs:
+  - id: hair_short
+    label: Short
+    kind: 1
+  - id: hair_spiky
+    label: Spiky
+    kind: 2
+  - id: hair_bun
+    label: Bun
+    kind: 3
+  - id: hair_long
+    label: Long
+    kind: 4
+  - id: hair_bob
+    label: Bob
+    kind: 5
+  - id: hair_none
+    label: None
+    kind: 0
+  skinTones:
+  - {r: 0.9647059, g: 0.84313726, b: 0.7647059, a: 1}
+  - {r: 0.92941177, g: 0.7529412, b: 0.627451, a: 1}
+  - {r: 0.8509804, g: 0.627451, b: 0.47843137, a: 1}
+  - {r: 0.7254902, g: 0.47843137, b: 0.32156864, a: 1}
+  - {r: 0.5529412, g: 0.3529412, b: 0.23137255, a: 1}
+  - {r: 0.36862746, g: 0.23137255, b: 0.15686275, a: 1}
+  hairColors:
+  - {r: 0.16862746, g: 0.11372549, b: 0.08627451, a: 1}
+  - {r: 0.3529412, g: 0.22745098, b: 0.14117648, a: 1}
+  - {r: 0.6039216, g: 0.38431373, b: 0.21176471, a: 1}
+  - {r: 0.8862745, g: 0.70980394, b: 0.40784314, a: 1}
+  - {r: 0.8509804, g: 0.34117648, b: 0.18431373, a: 1}
+  - {r: 0.7882353, g: 0.7647059, b: 0.7372549, a: 1}
+  - {r: 0.8980392, g: 0.56078434, b: 0.69411767, a: 1}
+  - {r: 0.36078432, g: 0.49803922, b: 0.8392157, a: 1}
+  outfitColors:
+  - {r: 0.8509804, g: 0.42352942, b: 0.33333334, a: 1}
+  - {r: 0.9411765, g: 0.6392157, b: 0.36862746, a: 1}
+  - {r: 0.9490196, g: 0.81960785, b: 0.41960785, a: 1}
+  - {r: 0.54901963, g: 0.7529412, b: 0.5176471, a: 1}
+  - {r: 0.30588236, g: 0.6039216, b: 0.5176471, a: 1}
+  - {r: 0.41960785, g: 0.65882355, b: 0.8509804, a: 1}
+  - {r: 0.29803923, g: 0.3647059, b: 0.6117647, a: 1}
+  - {r: 0.6117647, g: 0.48235294, b: 0.7882353, a: 1}
+  - {r: 0.8980392, g: 0.5921569, b: 0.69803923, a: 1}
+  - {r: 0.95686275, g: 0.92941177, b: 0.88235295, a: 1}
+  - {r: 0.5411765, g: 0.47843137, b: 0.42745098, a: 1}
+  - {r: 0.22745098, g: 0.22745098, b: 0.26666668, a: 1}
