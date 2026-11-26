@@ -1,0 +1,19 @@
+{
+    "name": "CozyGame.MiniGames",
+    "rootNamespace": "CozyGame.MiniGames",
+    "references": [
+        "CozyGame.Core",
+        "CozyGame.Characters",
+        "Unity.InputSystem",
+        "UnityEngine.UI"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

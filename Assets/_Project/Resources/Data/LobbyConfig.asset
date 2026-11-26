@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 252d583500cf3364a9e9eff799e442a0, type: 3}
+  m_Name: LobbyConfig
+  m_EditorClassIdentifier: CozyGame.Lobby::CozyGame.Lobby.LobbyConfig
+  maxFriends: 5
+  initialFriends: 3
+  arrivalInterval: {x: 35, y: 75}
+  stayDuration: {x: 150, y: 330}
+  leaveAfterGameChance: 0.4
+  secondsUntilSleepy: 300
+  sittingMultiplier: 1.6
+  idleMultiplier: 1.2
+  walkingMultiplier: 0.5
+  yawnAt: 0.75
+  sleepRecoverSeconds: 20
+  interactRadius: 1.35

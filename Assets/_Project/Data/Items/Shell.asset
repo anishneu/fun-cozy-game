@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4213f37f0c5d7b8429b0a142ec386e02, type: 3}
+  m_Name: Shell
+  m_EditorClassIdentifier: CozyGame.Kart::CozyGame.Kart.ShellItem
+  displayName: Shell
+  color: {r: 0.35, g: 0.85, b: 0.45, a: 1}
+  speed: 42
+  lifetime: 4
+  spinSeconds: 1.3
+  maxBounces: 4
