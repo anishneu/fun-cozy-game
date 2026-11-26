@@ -7,7 +7,7 @@ using UnityEngine;
 namespace CozyGame.Lobby
 {
     /// <summary>One NPC friend: look, personality, favorite spot and their own lines.</summary>
-    [CreateAssetMenu(menuName = "Cozy Game/Friend", fileName = "Friend")]
+    [CreateAssetMenu(menuName = "Cozy Central/Friend", fileName = "Friend")]
     public sealed class FriendDefinition : ScriptableObject
     {
         [Serializable]
@@ -23,7 +23,7 @@ namespace CozyGame.Lobby
         public CharacterAppearance appearance = new();
         [Range(0, 1)] public float chattiness = 0.5f;
         public SpotKind favoriteSpot = SpotKind.Seat;
-        [Tooltip("Art-style version; older assets are upgraded by Cozy Game > Setup.")]
+        [Tooltip("Art-style version; older assets are upgraded by Cozy Central > Setup.")]
         public int styleVersion;
         public List<TopicLines> lines = new();
 

@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace CozyGame.Kart
 {
-    [CreateAssetMenu(menuName = "Cozy Game/Kart/Shell Item", fileName = "Shell")]
+    [CreateAssetMenu(menuName = "Cozy Central/Kart/Shell Item", fileName = "Shell")]
     public sealed class ShellItem : KartItem
     {
         public float speed = 42f;

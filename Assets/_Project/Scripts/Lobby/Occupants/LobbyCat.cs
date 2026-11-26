@@ -5,8 +5,8 @@ using UnityEngine;
 namespace CozyGame.Lobby
 {
     /// <summary>
-    /// Toast, the lobby cat. A 2D paper-cutout cat with a little life of its own: wanders,
-    /// naps (in the sunbeam when it's sunny), hops onto the windowsill to watch the weather,
+    /// Toast, the lobby cat: an illustrated orange tabby (CatArt) with a little life of its own.
+    /// Naps curled up in the sunbeam or on the rug, hops onto the windowsill to watch the weather,
     /// eats, grooms, and follows you for a while after you pet it. Press E nearby to pet.
     /// </summary>
     public sealed class LobbyCat : MonoBehaviour, IInteractable
@@ -19,20 +19,17 @@ namespace CozyGame.Lobby
         CharacterMotor _motor;
         AgentSteering _steer;
         PaperBillboard _paper;
-        Transform _body, _head, _tail, _sleepy;
-        Transform[] _legs, _tailSegs;
-        Transform _eyes;
+        SpriteRenderer _sprite;
+        bool _curled;
         State _state;
         State _after;
         float _timer, _followUntil, _nextPurr, _blinkUntil, _nextBlink, _phase;
         bool _onSill;
         Vector3 _hopFrom, _hopTo;
-        float _hopT = -1f;
+        float _hopT = -1f, _hopTime = 0.45f;
+        bool _climbUp, _climbDown;
+        float _holdUntil;   // dev screenshots: keep the climb frozen until this (unscaled) time
         WorldLabel _zzz;
-
-        static readonly Color Fur = new(0.96f, 0.68f, 0.42f);
-        static readonly Color FurDark = new(0.86f, 0.52f, 0.3f);
-        static readonly Color Belly = new(1f, 0.93f, 0.84f);
 
         public static LobbyCat Spawn(LobbyDirector dir, Vector3 position)
         {
@@ -69,69 +66,10 @@ namespace CozyGame.Lobby
             _paper = paper.gameObject.AddComponent<PaperBillboard>();
             _paper.Owner = transform;
 
-            _body = Node("Body", paper, new Vector3(0, 0.17f, 0));
-            _legs = new Transform[4];
-            float[] lx = { -0.12f, -0.06f, 0.08f, 0.14f };
-            for (int i = 0; i < 4; i++)
-            {
-                _legs[i] = Node("Leg", _body, new Vector3(lx[i], -0.02f, 0));
-                Part(_legs[i], SpriteKit.InkLimb, new Vector2(0, 0), new Vector2(0.06f, 0.16f), i % 2 == 0 ? FurDark : Fur, i % 2 == 0 ? 0 : 3);
-            }
-
-            _tail = Node("Tail", _body, new Vector3(-0.18f, 0.04f, 0));
-            _tailSegs = new Transform[4];
-            var parent = _tail;
-            for (int i = 0; i < 4; i++)
-            {
-                _tailSegs[i] = Node("Seg", parent, i == 0 ? Vector3.zero : new Vector3(0, 0.07f, 0));
-                Part(_tailSegs[i], SpriteKit.InkCircle, new Vector2(0, 0.035f), new Vector2(0.07f - i * 0.006f, 0.09f), i == 3 ? FurDark : Fur, 1);
-                parent = _tailSegs[i];
-            }
-
-            Part(_body, SpriteKit.InkCircle, new Vector2(0, 0.02f), new Vector2(0.42f, 0.24f), Fur, 2);
-            Part(_body, SpriteKit.Dot, new Vector2(0.06f, -0.03f), new Vector2(0.2f, 0.1f), Belly, 3);
-            for (int i = 0; i < 3; i++) Part(_body, SpriteKit.Dot, new Vector2(-0.1f + i * 0.07f, 0.11f), new Vector2(0.035f, 0.06f), FurDark, 3);
-
-            _head = Node("Head", _body, new Vector3(0.18f, 0.12f, 0));
-            Part(_head, SpriteKit.InkTriangle, new Vector2(-0.07f, 0.06f), new Vector2(0.1f, 0.11f), FurDark, 4).transform.localRotation = Quaternion.Euler(0, 0, 12);
-            Part(_head, SpriteKit.InkTriangle, new Vector2(0.06f, 0.06f), new Vector2(0.1f, 0.11f), FurDark, 4).transform.localRotation = Quaternion.Euler(0, 0, -12);
-            Part(_head, SpriteKit.InkCircle, Vector2.zero, new Vector2(0.24f, 0.21f), Fur, 5);
-            Part(_head, SpriteKit.Dot, new Vector2(0.02f, -0.045f), new Vector2(0.12f, 0.08f), Belly, 6);
-            _eyes = Node("Eyes", _head, new Vector3(0.015f, 0.01f, 0));
-            Part(_eyes, SpriteKit.Dot, new Vector2(-0.045f, 0), new Vector2(0.04f, 0.05f), Painter.Ink, 7);
-            Part(_eyes, SpriteKit.Dot, new Vector2(0.06f, 0), new Vector2(0.04f, 0.05f), Painter.Ink, 7);
-            Part(_head, SpriteKit.Dot, new Vector2(0.025f, -0.035f), new Vector2(0.03f, 0.022f), new Color(0.95f, 0.5f, 0.55f), 7);
-
-            _sleepy = Node("Curled", paper, Vector3.zero);
-            Part(_sleepy, SpriteKit.InkCircle, new Vector2(0, 0.12f), new Vector2(0.42f, 0.25f), Fur, 2);
-            Part(_sleepy, SpriteKit.InkCircle, new Vector2(0.13f, 0.12f), new Vector2(0.2f, 0.17f), Fur, 3);
-            Part(_sleepy, SpriteKit.InkTriangle, new Vector2(0.1f, 0.18f), new Vector2(0.08f, 0.08f), FurDark, 2);
-            Part(_sleepy, SpriteKit.InkTriangle, new Vector2(0.19f, 0.18f), new Vector2(0.08f, 0.08f), FurDark, 2);
-            Part(_sleepy, SpriteKit.InkLimb, new Vector2(-0.04f, 0.05f), new Vector2(0.07f, 0.34f), FurDark, 4).transform.localRotation = Quaternion.Euler(0, 0, 80);
-            for (int i = 0; i < 2; i++) Part(_sleepy, SpriteKit.Dot, new Vector2(0.1f + i * 0.06f, 0.12f), new Vector2(0.035f, 0.008f), Painter.Ink, 5);
-            _sleepy.gameObject.SetActive(false);
-        }
-
-        static Transform Node(string name, Transform parent, Vector3 pos)
-        {
-            var t = new GameObject(name).transform;
-            t.SetParent(parent, false);
-            t.localPosition = pos;
-            return t;
-        }
-
-        static SpriteRenderer Part(Transform bone, Sprite sprite, Vector2 pos, Vector2 size, Color color, int order)
-        {
-            var go = new GameObject(sprite.name);
-            go.transform.SetParent(bone, false);
-            go.transform.localPosition = pos;
-            var b = sprite.bounds.size;
-            go.transform.localScale = new Vector3(size.x / b.x, size.y / b.y, 1f);
-            var sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = sprite;
-            sr.color = color;
-            sr.sortingOrder = order;
-            return sr;
+            _sprite = new GameObject("Cat").AddComponent<SpriteRenderer>();
+            _sprite.transform.SetParent(paper, false);
+            _sprite.sprite = CatArt.Sit[0];
+            _sprite.sortingOrder = 2;
         }
 
         // ---------------- Brain ----------------
@@ -143,10 +81,24 @@ namespace CozyGame.Lobby
 
             if (_hopT >= 0f)
             {
-                _hopT += dt / 0.45f;
+                if (Time.unscaledTime >= _holdUntil) _hopT += dt / _hopTime;
                 float t = Mathf.Clamp01(_hopT);
-                transform.position = Vector3.Lerp(_hopFrom, _hopTo, t) + Vector3.up * Mathf.Sin(t * Mathf.PI) * 0.45f;
-                if (t >= 1f) _hopT = -1f;
+                if (_climbUp)
+                {
+                    // Walk to the wall under the sill, then climb straight up it.
+                    var foot = new Vector3(_hopTo.x, _hopFrom.y, _hopTo.z);
+                    float a = Mathf.Clamp01(t / 0.15f), b = Mathf.Clamp01((t - 0.15f) / 0.85f);
+                    transform.position = Vector3.Lerp(Vector3.Lerp(_hopFrom, foot, a), _hopTo, b);
+                }
+                else if (_climbDown)
+                {
+                    // Climb down the wall head first, then step away from it.
+                    var foot = new Vector3(_hopFrom.x, _hopTo.y, _hopFrom.z);
+                    float a = Mathf.Clamp01(t / 0.85f), b = Mathf.Clamp01((t - 0.85f) / 0.15f);
+                    transform.position = Vector3.Lerp(Vector3.Lerp(_hopFrom, foot, a), _hopTo, b);
+                }
+                else transform.position = Vector3.Lerp(_hopFrom, _hopTo, t) + Vector3.up * Mathf.Sin(t * Mathf.PI) * 0.45f;
+                if (t >= 1f) { _hopT = -1f; _climbUp = _climbDown = false; }
                 Animate(dt, 0f);
                 return;
             }
@@ -191,7 +143,7 @@ namespace CozyGame.Lobby
         {
             float r = Random.value;
             bool sunny = _dir.Weather != null && _dir.Weather.Current == Weather.Sunny;
-            if (sunny && r < 0.35f) Go(new Vector3(1.6f, 0, 1.9f), State.Napping);              // sunbeam
+            if (sunny && r < 0.35f) Go(new Vector3(1.05f, 0, 1.1f), State.Napping);              // sunbeam
             else if (r < 0.5f) Go(_dir.Room.WindowSill + new Vector3(0, 0, -0.45f), State.Sill);     // watch the weather
             else if (r < 0.62f) Go(_dir.Room.CatBowl + new Vector3(0.3f, 0, -0.2f), State.Eating);
             else if (r < 0.78f) Go(new Vector3(-2.3f, 0, 0.1f), State.Napping);                       // rug
@@ -213,6 +165,20 @@ namespace CozyGame.Lobby
             _steer.Stop();
         }
 
+        /// <summary>Dev / smoke test: start climbing up to the sill from where the cat is.</summary>
+        void SmokeClimb()
+        {
+            _steer.Stop();
+            _onSill = false;
+            var floor = _dir.Room.WindowSill + new Vector3(0f, 0f, -0.45f);
+            floor.y = 0f;
+            transform.position = floor;
+            _after = State.Sill;
+            Arrive();
+            _hopT = 0.55f;   // part way up the wall, for the screenshot
+            _holdUntil = Time.unscaledTime + 1f;
+        }
+
         void Arrive()
         {
             switch (_after)
@@ -230,7 +196,7 @@ namespace CozyGame.Lobby
                     _motor.SetCollision(false);
                     _motor.Frozen = true;
                     transform.rotation = Quaternion.LookRotation(Vector3.forward);
-                    Hop(_dir.Room.WindowSill);
+                    Climb(_dir.Room.WindowSill, true);
                     break;
                 case State.Eating:
                     _state = State.Eating;
@@ -248,6 +214,19 @@ namespace CozyGame.Lobby
             _hopFrom = transform.position;
             _hopTo = to;
             _hopT = 0f;
+            _hopTime = 0.45f;
+            _climbUp = _climbDown = false;
+        }
+
+        /// <summary>Climb the wall up to the sill (or back down), with the climbing frames.</summary>
+        void Climb(Vector3 to, bool up)
+        {
+            _hopFrom = transform.position;
+            _hopTo = to;
+            _hopT = 0f;
+            _hopTime = up ? 1.6f : 1.3f;
+            _climbUp = up;
+            _climbDown = !up;
         }
 
         void HopDown()
@@ -255,10 +234,10 @@ namespace CozyGame.Lobby
             _onSill = false;
             var down = _dir.Room.WindowSill + new Vector3(0.3f, 0, -0.5f);
             down.y = 0f;
-            Hop(down);
+            Climb(down, false);
             _state = State.Deciding;
             _timer = 0.8f;
-            Invoke(nameof(Land), 0.5f);
+            Invoke(nameof(Land), 1.35f);   // after climbing down
         }
 
         void Land()
@@ -276,41 +255,44 @@ namespace CozyGame.Lobby
             GoDecide(0.5f);
         }
 
-        bool IsInSunbeam() => (transform.position - new Vector3(1.6f, 0, 1.9f)).sqrMagnitude < 0.5f;
+        bool IsInSunbeam() => (transform.position - new Vector3(1.05f, 0, 1.1f)).sqrMagnitude < 0.5f;
 
-        void SetCurled(bool curled)
-        {
-            _sleepy.gameObject.SetActive(curled);
-            _body.gameObject.SetActive(!curled);
-        }
+        void SetCurled(bool curled) => _curled = curled;
 
+        /// <summary>Walk cycle while moving, a hop frame mid-air, a pose per activity otherwise.</summary>
         void Animate(float dt, float speed)
         {
             float t = Time.time;
-            if (speed > 0.1f)
+            Sprite[] frames;
+            int i;
+            if (_hopT >= 0f)
             {
-                _phase += dt * (8f + speed * 6f);
-                for (int i = 0; i < 4; i++) _legs[i].localRotation = Quaternion.Euler(0, 0, Mathf.Sin(_phase + (i % 2) * Mathf.PI + (i / 2) * 1.2f) * 32f);
-                _body.localPosition = new Vector3(0, 0.17f + Mathf.Abs(Mathf.Sin(_phase)) * 0.015f, 0);
+                if (_climbUp || _climbDown)
+                {
+                    var climb = _climbUp ? CatArt.ClimbUp : CatArt.ClimbDown;
+                    _sprite.sprite = climb[(int)(_hopT * _hopTime * 7f) % climb.Length];
+                }
+                else _sprite.sprite = CatArt.Hop;
+                return;
+            }
+            if (_curled) { frames = CatArt.Nap; i = (int)(t * 0.6f) % 2; }
+            else if (speed > 0.1f)
+            {
+                _phase += dt * (4f + speed * 6f);
+                frames = CatArt.Walk;
+                i = (int)_phase % frames.Length;
             }
             else
             {
-                for (int i = 0; i < 4; i++) _legs[i].localRotation = Quaternion.identity;
-                bool sitting = _state is State.Grooming or State.Sill or State.Eating;
-                _body.localRotation = Quaternion.Euler(0, 0, sitting ? 18f : 0f);
-                _body.localPosition = new Vector3(0, sitting ? 0.14f : 0.17f, 0);
+                _phase = 0f;
+                switch (_state)
+                {
+                    case State.Grooming: frames = CatArt.Groom; i = (int)(t * 3f) % 2; break;
+                    case State.Eating: frames = CatArt.Eat; i = (int)(t * 4f) % 2; break;
+                    default: frames = CatArt.Sit; i = Mathf.Repeat(t, 3.4f) < 0.5f ? 1 : 0; break;   // tail flick now and then
+                }
             }
-
-            float wag = _state == State.Sill ? 30f : 14f;
-            for (int i = 0; i < _tailSegs.Length; i++)
-                _tailSegs[i].localRotation = Quaternion.Euler(0, 0, (i == 0 ? 35f : 0f) + Mathf.Sin(t * (_state == State.Sill ? 4f : 2f) + i * 0.7f) * wag);
-
-            float headBob = _state == State.Grooming ? Mathf.Sin(t * 8f) * 14f - 20f : _state == State.Eating ? -35f + Mathf.Sin(t * 10f) * 6f : Mathf.Sin(t * 0.8f) * 4f;
-            _head.localRotation = Quaternion.Euler(0, 0, headBob);
-
-            if (Time.time > _nextBlink) { _blinkUntil = Time.time + 0.14f; _nextBlink = Time.time + Random.Range(2f, 6f); }
-            bool closed = Time.time < _blinkUntil || _state == State.Grooming;
-            _eyes.localScale = new Vector3(1f, closed ? 0.15f : 1f, 1f);
+            _sprite.sprite = frames[i];
         }
 
         // ---------------- Petting ----------------

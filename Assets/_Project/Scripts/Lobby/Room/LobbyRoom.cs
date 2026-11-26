@@ -6,28 +6,50 @@ using UnityEngine;
 namespace CozyGame.Lobby
 {
     /// <summary>
-    /// Builds the drawing room: invisible colliders for walking/pathfinding, plus the 2D lofi
-    /// sprites (painted by LobbyArt) arranged like a paper diorama. The layout is unchanged:
-    /// X runs left-right (-6..6), Z from the front (-2) to the back wall (3.3).
-    /// Left: kitchen counter, bookshelf, lamp, sofa. Middle: window. Right: armchair, TV on the back wall, front door.
-    /// Draw order: outside (behind the wall) &lt; floor &lt; wall &lt; wall decor &lt; furniture
-    /// and characters, which are sorted by depth (Z).
+    /// Builds the living room around the painted room image (Resources/Art/Lobby/LobbyRoom): the
+    /// image faces the camera as the backdrop, the window glass is cut out of it so the view behind
+    /// (LobbyWindowView, tinted by WindowWeather) and the weather show through, and the coffee table
+    /// is its own layer (LobbyTable) so people can walk behind it. Invisible colliders, seats and
+    /// activity spots are placed on the furniture in the picture.
+    /// Picture pixels map to the world at <see cref="MetersPerPixel"/>; picture row <see cref="BaseRow"/>
+    /// is where the back wall meets the floor (z = 3.32). X runs left-right (about -4.3..4.3), Z from
+    /// the front (-2) to the back wall.
     /// </summary>
     public sealed class LobbyRoom
     {
+        public const float MetersPerPixel = 0.0043f;
+        public const float BaseRow = 700f;
+        /// <summary>Picture column at world x = 0 (the picture is 2273 px wide: the room, then the front door).</summary>
+        const float OriginPx = 1000f, ImageW = 2273f, ImageH = 1116f, WallZ = 3.32f;
+        /// <summary>World x of the picture's left and right edges (the room's side walls).</summary>
+        public const float LeftEdge = -OriginPx * MetersPerPixel, RightEdge = (ImageW - OriginPx) * MetersPerPixel;
+        /// <summary>The door slab's right edge (its hinge) and bottom, in picture pixels (LobbyDoor.png is cut from there).</summary>
+        const float DoorSlabRight = 2223f, DoorSlabBottom = 690f;
+        /// <summary>The front door (center of the doorway in the picture).</summary>
+        public const float DoorX = (2110f - OriginPx) * MetersPerPixel;
+
         public readonly List<ActivitySpot> Spots = new();
         public readonly List<Curtain> Curtains = new();
         public ActivitySpot NapSpot;
         public FrontDoor Door;
         public TvSet Tv;
+        public SpriteRenderer WindowView, DoorwayView;
         public Vector3 PlayerSpawn = new(0, 0, -0.8f);
-        public Bounds NavBounds = new(new Vector3(0, 0, 1.5f), new Vector3(14f, 4f, 9f));
-        public Vector3 WindowSill = new(1.05f, 1.05f, 3.08f);
-        public Vector3 CatBowl = new(-4.55f, 0f, 2.3f);
+        public Bounds NavBounds = new(new Vector3(0.6f, 0, 0.6f), new Vector3(10.4f, 4f, 6.4f));
+        public Vector3 WindowSill = new(1.05f, 1.48f, 3.08f);
+        public Vector3 CatBowl = new(-4.0f, 0f, 3.0f);
         public readonly List<Vector3> WanderPoints = new()
         {
-            new(-3f, 0, -1f), new(0f, 0, -1.3f), new(2f, 0, -0.6f), new(-2.6f, 0, 0.2f), new(1.4f, 0, 0.3f), new(-4.2f, 0, -0.5f),
+            new(-2.1f, 0, -1.3f), new(0f, 0, -1.3f), new(2f, 0, -0.6f), new(-2.6f, 0, 0.6f), new(1.6f, 0, 0.8f), new(-1.8f, 0, -0.4f), new(3.0f, 0, 0.4f), new(4.5f, 0, 0.9f),
         };
+
+        /// <summary>The walnut sideboard with the espresso machine, on the open floor at the front left.</summary>
+        static readonly Vector3 SideboardPos = new(-3.45f, 0f, -0.45f);
+        const float SideboardWidth = 1.3f;
+        /// <summary>The two floor pillows in front of the TV (orange, green).</summary>
+        static readonly Vector3[] PillowPos = { new(2.75f, 0f, 1.8f), new(3.75f, 0f, 1.8f) };
+        /// <summary>Pillow pictures are 1066 px per meter (the orange one is 0.7 m wide).</summary>
+        const float PillowPpm = 1066f;
 
         Transform _root, _art;
 
@@ -37,8 +59,9 @@ namespace CozyGame.Lobby
             room._art = new GameObject("Art").transform;
             room._art.SetParent(root, false);
             room.BuildColliders();
-            room.BuildShellArt();
-            room.BuildFurniture();
+            room.BuildArt();
+            room.BuildSpots();
+            room.BuildLights();
             return room;
         }
 
@@ -47,11 +70,24 @@ namespace CozyGame.Lobby
         {
             var blocker = new GameObject("DoorBlocker (player only)");
             blocker.transform.SetParent(_root, false);
-            blocker.transform.position = new Vector3(5.35f, 1.1f, 3.3f);
-            blocker.AddComponent<BoxCollider>().size = new Vector3(1.2f, 2.2f, 0.3f);
+            blocker.transform.position = new Vector3(DoorX, 1.1f, 3.35f);
+            blocker.AddComponent<BoxCollider>().size = new Vector3(1.1f, 2.2f, 0.3f);
         }
 
         public Vector3 RandomWanderPoint() => WanderPoints[Random.Range(0, WanderPoints.Count)];
+
+        // ---------------- picture coordinates ----------------
+
+        static readonly float Cos = Mathf.Cos(22f * Mathf.Deg2Rad), Sin = Mathf.Sin(22f * Mathf.Deg2Rad);
+
+        /// <summary>World x of a picture column.</summary>
+        static float X(float px) => (px - OriginPx) * MetersPerPixel;
+
+        /// <summary>Height on screen (along the camera's up axis) of a picture row.</summary>
+        static float ScreenUp(float py) => WallZ * Sin + (BaseRow - py) * MetersPerPixel;
+
+        /// <summary>A world point at depth z that lands on picture pixel (px, py).</summary>
+        static Vector3 OnPicture(float px, float py, float z) => new(X(px), (ScreenUp(py) - z * Sin) / Cos, z);
 
         // ---------------- Physics (invisible) ----------------
 
@@ -65,32 +101,41 @@ namespace CozyGame.Lobby
 
         void BuildColliders()
         {
-            Block("Floor", new Vector3(0, -0.1f, 0.5f), new Vector3(12.4f, 0.2f, 5.6f));
-            Block("Porch", new Vector3(5.35f, -0.1f, 4.4f), new Vector3(2f, 0.2f, 2f));
-            Block("BackWallL", new Vector3(-0.7f, 1.6f, 3.4f), new Vector3(11.0f, 3.2f, 0.2f));
-            Block("BackWallR", new Vector3(6.1f, 1.6f, 3.4f), new Vector3(0.4f, 3.2f, 0.2f));
-            Block("WallLeft", new Vector3(-6.3f, 1.6f, 0.5f), new Vector3(0.2f, 3.2f, 5.8f));
-            Block("WallRight", new Vector3(6.3f, 1.6f, 0.5f), new Vector3(0.2f, 3.2f, 5.8f));
-            Block("Front", new Vector3(0, 1f, -2.3f), new Vector3(12.6f, 2f, 0.2f));
-            Block("Sofa", new Vector3(-1f, 0.4f, 2.6f), new Vector3(3.3f, 0.8f, 0.95f));
-            Block("CoffeeTable", new Vector3(-1f, 0.2f, 0.55f), new Vector3(1.8f, 0.4f, 0.75f));
-            Block("Armchair", new Vector3(2.0f, 0.4f, 1.65f), new Vector3(1.1f, 0.8f, 0.95f), 120f);
-            Block("Counter", new Vector3(-5.75f, 0.5f, 1.0f), new Vector3(0.8f, 1f, 1.6f));
-            Block("Bookshelf", new Vector3(-4.1f, 0.9f, 3.05f), new Vector3(1.2f, 1.8f, 0.4f));
-            Block("Lamp", new Vector3(-3.15f, 0.8f, 2.75f), new Vector3(0.3f, 1.6f, 0.3f));
-            Block("PlantL", new Vector3(-5.65f, 0.4f, 2.8f), new Vector3(0.45f, 0.8f, 0.45f));
-            Block("PlantR", new Vector3(2.45f, 0.4f, 3.0f), new Vector3(0.45f, 0.8f, 0.45f));
-            Block("TvStand", new Vector3(3.7f, 0.3f, 2.98f), new Vector3(1.8f, 0.6f, 0.5f));
+            Block("Floor", new Vector3(0.6f, -0.1f, 0.6f), new Vector3(10.4f, 0.2f, 5.8f));
+            Block("Porch", new Vector3(DoorX, -0.1f, 4.4f), new Vector3(1.2f, 0.2f, 2f));
+            // Back wall, open at the doorway (picture columns 1973..2248).
+            Block("BackWallL", new Vector3((LeftEdge - 0.2f + X(1990f)) * 0.5f, 1.6f, 3.45f), new Vector3(X(1990f) - LeftEdge + 0.2f, 3.2f, 0.2f));
+            Block("BackWallR", new Vector3((X(2230f) + RightEdge + 0.2f) * 0.5f, 1.6f, 3.45f), new Vector3(RightEdge + 0.2f - X(2230f), 3.2f, 0.2f));
+            Block("WallLeft", new Vector3(LeftEdge, 1.6f, 0.6f), new Vector3(0.2f, 3.2f, 6f));
+            Block("WallRight", new Vector3(RightEdge, 1.6f, 0.6f), new Vector3(0.2f, 3.2f, 6f));
+            Block("Front", new Vector3(0.6f, 1f, -2.1f), new Vector3(10.4f, 2f, 0.2f));
+            Block("Sofa", new Vector3(-0.88f, 0.4f, 2.95f), new Vector3(3.66f, 0.8f, 0.8f));
+            Block("CoffeeTable", new Vector3(-0.77f, 0.25f, 1.36f), new Vector3(2.05f, 0.5f, 0.5f));
+            Block("Bookshelf", new Vector3(-3.67f, 0.9f, 3.05f), new Vector3(1.3f, 1.8f, 0.5f));
+            Block("Lamp", new Vector3(-2.82f, 0.8f, 3.05f), new Vector3(0.4f, 1.6f, 0.6f));
+            Block("Radiator", new Vector3(1.62f, 0.35f, 3.15f), new Vector3(0.7f, 0.7f, 0.4f));
+            Block("Plant", new Vector3(2.16f, 0.4f, 3.05f), new Vector3(0.5f, 0.8f, 0.5f));
+            Block("TvCabinet", new Vector3(3.28f, 0.35f, 3.0f), new Vector3(1.7f, 0.7f, 0.6f));
+            Block("Sideboard", SideboardPos + new Vector3(0f, 0.43f, 0f), new Vector3(SideboardWidth, 0.86f, 0.45f));
         }
 
         // ---------------- Art ----------------
 
-        SpriteRenderer Put(Sprite sprite, Vector3 pos, int order = 0, bool flat = false, string name = null, Transform parent = null)
+        static Texture2D Load(string name)
         {
-            var go = new GameObject(name ?? sprite.name);
-            go.transform.SetParent(parent != null ? parent : _art, false);
-            go.transform.position = pos;
-            if (flat) go.transform.rotation = Quaternion.Euler(90f, 0, 0);
+            var t = Resources.Load<Texture2D>("Art/Lobby/" + name);
+            if (t != null) t.wrapMode = TextureWrapMode.Clamp;
+            return t;
+        }
+
+        /// <summary>A camera-facing sprite cut from a picture, placed so it lands on the same pixels of the screen.</summary>
+        SpriteRenderer Picture(string name, Texture2D tex, float left, float top, float z, int order)
+        {
+            var sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0f), 1f / MetersPerPixel, 0, SpriteMeshType.FullRect);
+            sprite.name = name;
+            var go = new GameObject(name);
+            go.transform.SetParent(_art, false);
+            go.transform.SetPositionAndRotation(OnPicture(left + tex.width * 0.5f, top + tex.height, z), Quaternion.Euler(22f, 0, 0));
             var sr = go.AddComponent<SpriteRenderer>();
             sr.sprite = sprite;
             sr.sortingOrder = order;
@@ -98,110 +143,150 @@ namespace CozyGame.Lobby
             return sr;
         }
 
-        void BuildShellArt()
+        /// <summary>A painted prop standing on the floor at pos (bottom-center pivot), facing the camera.</summary>
+        SpriteRenderer Prop(string name, Texture2D tex, Vector3 pos, float pixelsPerMeter, int order = 0)
         {
-            Put(LobbyArt.Floor, new Vector3(0, 0f, 0.3f), -250, true);
-            var front = Put(LobbyArt.Floor, new Vector3(0, -0.001f, -5.7f), -251, true, "FloorFront");
-            front.color = new Color(0.85f, 0.8f, 0.82f);
-            // Dark frame past the side walls, so nothing outside the room ever shows.
+            if (tex == null) return null;
+            var sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0f), pixelsPerMeter, 0, SpriteMeshType.FullRect);
+            sprite.name = name;
+            return Put(sprite, pos, order, name);
+        }
+
+        SpriteRenderer Put(Sprite sprite, Vector3 pos, int order = 0, string name = null)
+        {
+            var go = new GameObject(name ?? sprite.name);
+            go.transform.SetParent(_art, false);
+            go.transform.SetPositionAndRotation(pos, Quaternion.Euler(22f, 0, 0));
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = sprite;
+            sr.sortingOrder = order;
+            sr.spriteSortPoint = SpriteSortPoint.Pivot;
+            return sr;
+        }
+
+        void BuildArt()
+        {
+            // The room picture, with the window glass cut out. Behind the walls and floor of the picture:
+            // the weather (rain, snow) and the view through the window. In front: shadows, people, props.
+            var room = Load("LobbyRoom");
+            if (room != null) Picture("Room", room, 0f, 0f, WallZ, -150);
+            var view = Load("LobbyWindowView");
+            if (view != null)
+            {
+                WindowView = Picture("WindowView", view, 1150f, 188f, 3.45f, -404);
+                // A sunny garden seen through the open front door (people outside walk in front of it).
+                DoorwayView = Put(LobbyArt.DoorwayGarden, OnPicture(2108f, DoorSlabBottom, 3.46f), -402, "DoorwayView");
+            }
+            var table = Load("LobbyTable");
+            if (table != null) Picture("CoffeeTable", table, 578f, 682f, 1.3f, 0);
+
+            // Dark frame past the side walls (wide screens), so nothing outside the room ever shows.
             foreach (float side in new[] { -1f, 1f })
             {
-                var edge = Put(SpriteKit.Square, new Vector3(side * 16.25f, 1.5f, 0.5f), 300, name: "EdgeFrame");
-                edge.transform.rotation = Quaternion.Euler(22f, 0, 0);
+                var edge = Put(SpriteKit.Square, new Vector3(side < 0 ? LeftEdge - 10f : RightEdge + 10f, 1.5f, 0.5f), 300, "EdgeFrame");
                 edge.transform.localScale = new Vector3(20f, 30f, 1f);
-                edge.color = new Color(0.1f, 0.07f, 0.12f);
-            }
-            var ceiling = Put(SpriteKit.SquareBottom, new Vector3(0, 3.28f, 3.34f), -101, name: "CeilingBand");
-            ceiling.transform.localScale = new Vector3(13f, 2.5f, 1f);
-            ceiling.color = LobbyArt.Hex(0x5A3E34);
-            var beam = Put(SpriteKit.SquareBottom, new Vector3(0, 3.22f, 3.33f), -99, name: "CrownMolding");
-            beam.transform.localScale = new Vector3(12.6f, 0.12f, 1f);
-            beam.color = LobbyArt.Rail;
-            Put(LobbyArt.Rug, new Vector3(-1f, 0.002f, 0.55f), -240, true);
-            Put(LobbyArt.BackWall, new Vector3(0, 0, 3.32f), -100);
-
-            // Window: frame, rod, swaying curtains.
-            Put(LobbyArt.WindowFrame, new Vector3(1.3f, 0.95f, 3.29f), -94);
-            Put(LobbyArt.CurtainRod, new Vector3(1.3f, 2.38f, 3.28f), -92);
-            foreach (float x in new[] { 0.5f, 2.1f })
-            {
-                var c = Put(LobbyArt.Curtain, new Vector3(x, 2.36f, 3.27f), -93);
-                var curtain = c.gameObject.AddComponent<Curtain>();
-                curtain.Side = x < 1.3f ? -1f : 1f;
-                Curtains.Add(curtain);
+                edge.color = new Color(0.16f, 0.13f, 0.11f);
             }
 
-            // Door + trim.
+            // The front door: its slab is a separate layer hinged on its right edge, over the open
+            // doorway in the room picture, so it swings open (and the porch shows) when people come and go.
             var doorRoot = new GameObject("FrontDoor");
             doorRoot.transform.SetParent(_root, false);
-            var panel = Put(LobbyArt.DoorPanel, new Vector3(4.8f, 0f, 3.3f), -95, name: "DoorPanel", parent: doorRoot.transform);
-            Put(LobbyArt.DoorTrim, new Vector3(5.35f, 0f, 3.29f), -93, parent: doorRoot.transform);
             Door = doorRoot.AddComponent<FrontDoor>();
-            Door.Panel = panel.transform;
-            Door.PanelRenderer = panel;
-            Door.Inside = new Vector3(5.35f, 0, 2.55f);
-            Door.Outside = new Vector3(5.35f, 0, 4.6f);
-            var mat = Put(SpriteKit.Square, new Vector3(5.35f, 0.003f, 2.85f), -235, true, "Doormat");
-            mat.transform.localScale = new Vector3(1.0f, 0.5f, 1f);
-            mat.color = LobbyArt.Hex(0xC97A6E);
-
-            // Wall clock (real time).
-            var clockFace = Put(LobbyArt.ClockFace, new Vector3(-5.1f, 2.0f, 3.3f), -98, name: "Clock");
-            var clock = clockFace.gameObject.AddComponent<WallClock>();
-            clock.Hour = Hand(clockFace.transform, 0.14f, 0.035f);
-            clock.Minute = Hand(clockFace.transform, 0.22f, 0.025f);
-
-            // String lights above the sofa.
-            var wire = Put(LobbyArt.LightWire, new Vector3(-1.1f, 2.86f, 3.3f), -97, name: "Wire");
-            var bulbColors = new[] { new Color(1f, 0.6f, 0.55f), new Color(1f, 0.86f, 0.5f), new Color(0.6f, 0.85f, 1f), new Color(0.75f, 1f, 0.7f) };
-            for (int i = 0; i < 13; i++)
+            var doorTex = Load("LobbyDoor");
+            if (doorTex != null)
             {
-                float x = -3.2f + 0.1f + i * 0.33f;
-                float y = 2.86f - 0.04f - Mathf.Sin((x + 3.3f) / 4.4f * Mathf.PI) * 0.3f;
-                var col = bulbColors[i % bulbColors.Length];
-                var glow = Put(SpriteKit.SoftCircle, new Vector3(x, y - 0.03f, 3.29f), -96, name: "BulbGlow");
-                glow.transform.localScale = Vector3.one * 0.32f;
-                var tw = glow.gameObject.AddComponent<Twinkle>();
-                tw.Target = glow;
-                tw.BaseColor = new Color(col.r, col.g, col.b, 0.55f);
-                var bulb = Put(SpriteKit.InkCircle, new Vector3(x, y - 0.03f, 3.28f), -95, name: "Bulb");
-                bulb.transform.localScale = Vector3.one * 0.07f;
-                bulb.color = col;
+                var sprite = Sprite.Create(doorTex, new Rect(0, 0, doorTex.width, doorTex.height), new Vector2(1f, 0f), 1f / MetersPerPixel, 0, SpriteMeshType.FullRect);
+                sprite.name = "DoorPanel";
+                var panel = new GameObject("DoorPanel");
+                panel.transform.SetParent(doorRoot.transform, false);
+                panel.transform.SetPositionAndRotation(OnPicture(DoorSlabRight, DoorSlabBottom, WallZ - 0.01f), Quaternion.Euler(22f, 0, 0));
+                var sr = panel.AddComponent<SpriteRenderer>();
+                sr.sprite = sprite;
+                sr.sortingOrder = -149;
+                sr.spriteSortPoint = SpriteSortPoint.Pivot;
+                Door.Panel = panel.transform;
+                Door.PanelRenderer = sr;
             }
-        }
-
-        static Transform Hand(Transform clock, float length, float width)
-        {
-            var pivot = new GameObject("Hand").transform;
-            pivot.SetParent(clock, false);
-            var go = new GameObject("Bar");
-            go.transform.SetParent(pivot, false);
-            go.transform.localPosition = new Vector3(0, length / 2f, -0.001f);
-            go.transform.localScale = new Vector3(width, length, 1f);
-            var sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = SpriteKit.Square;
-            sr.color = Painter.Ink;
-            sr.sortingOrder = -97;
-            return pivot;
-        }
-
-        void BuildFurniture()
-        {
-            var tvTarget = new Vector3(3.6f, 1.1f, 2.95f);
-
-            Put(LobbyArt.SofaSprite, new Vector3(-1f, 0, 2.62f));
-            var seats = new List<ActivitySpot>();
-            foreach (float x in new[] { -2.07f, -1f, 0.07f })
+            else
             {
-                var s = Spot("Sofa seat", SpotKind.Seat, new Vector3(x, 0, 2.35f), 180f, new Vector3(x, 0, 1.5f), CharacterPose.Sit, 0.66f);
+                Door.Panel = new GameObject("DoorPanel (missing)").transform;
+                Door.Panel.SetParent(doorRoot.transform, false);
+            }
+            Door.Inside = new Vector3(DoorX, 0, 2.7f);
+            Door.Outside = new Vector3(DoorX, 0, 4.6f);
+
+            // The sideboard with the espresso machine, steam rising from the spout.
+            var sideboard = Load("CoffeeSideboard");
+            if (sideboard != null)
+            {
+                Prop("CoffeeSideboard", sideboard, SideboardPos, sideboard.width / SideboardWidth);
+                var machineSteam = new GameObject("CoffeeSteam");
+                machineSteam.transform.SetParent(_art, false);
+                machineSteam.transform.position = SideboardPos + Quaternion.Euler(22f, 0, 0) * new Vector3(-0.09f, 1.05f, 0f);
+                machineSteam.AddComponent<Steam>();
+            }
+
+            // Floor pillows in front of the TV.
+            Prop("FloorPillowOrange", Load("FloorPillowOrange"), PillowPos[0], PillowPpm);
+            Prop("FloorPillowGreen", Load("FloorPillowGreen"), PillowPos[1], PillowPpm);
+
+            // Steam from the mug and the teapot on the coffee table.
+            foreach (var (px, py) in new[] { (678f, 714f), (972f, 688f) })
+            {
+                var steam = new GameObject("Steam");
+                steam.transform.SetParent(_art, false);
+                steam.transform.position = OnPicture(px, py, 1.29f);
+                steam.AddComponent<Steam>();
+            }
+
+            // The lamp's warm glow.
+            var lampGlow = Put(SpriteKit.SoftCircle, OnPicture(345f, 355f, 3.1f), 0, "LampGlow");
+            lampGlow.transform.localScale = Vector3.one * 0.9f;
+            var lampTw = lampGlow.gameObject.AddComponent<Twinkle>();
+            lampTw.Target = lampGlow;
+            lampTw.BaseColor = new Color(1f, 0.82f, 0.52f, 0.2f);
+            lampTw.Amount = 0.12f;
+
+            // The retro TV: a glowing picture over the screen in the image.
+            var tvFrame = new GameObject("TV");
+            tvFrame.transform.SetParent(_root, false);
+            tvFrame.transform.SetPositionAndRotation(new Vector3(3.26f, 0, 3.0f), Quaternion.Euler(0, 180f, 0));
+            var screenPos = OnPicture(1750f, 443.5f, 3.0f);
+            var screen = Put(LobbyArt.TvScreen, screenPos, -140, "Screen");
+            var glow = Put(SpriteKit.SoftCircle, screenPos + new Vector3(0, 0, -0.3f), 1, "ScreenGlow");
+            glow.transform.localScale = new Vector3(1.3f, 1.0f, 1f);
+            Tv = tvFrame.AddComponent<TvSet>();
+            Tv.Screen = screen;
+            Tv.Glow = glow;
+            Tv.ScreenAlpha = 0.82f;
+            Tv.Front = new Vector3(3.2f, 0, 2.0f);
+            Tv.ScreenWorld = screenPos;
+        }
+
+        // ---------------- Spots ----------------
+
+        void BuildSpots()
+        {
+            var tvTarget = Tv.ScreenWorld;
+
+            // Sofa: three seats on the cushions in the picture.
+            const float seatZ = 2.45f;
+            float seatH = OnPicture(0f, 640f, seatZ).y;
+            var seats = new List<ActivitySpot>();
+            foreach (float px in new[] { 565f, 800f, 1040f })
+            {
+                float x = X(px);
+                var s = Spot("Sofa seat", SpotKind.Seat, new Vector3(x, 0, seatZ), 180f, new Vector3(x, 0, 1.95f), CharacterPose.Sit, seatH);
                 s.Energy = 0.6f; s.Fun = 0.3f; s.Social = 0.5f;
                 s.DurationRange = new Vector2(18f, 40f);
                 s.LookTarget = tvTarget;
                 seats.Add(s);
             }
 
-            // Nap spans the middle and right seats: feet at the right end, head toward the left.
-            NapSpot = Spot("Sofa nap", SpotKind.Nap, new Vector3(0.38f, 0, 2.36f), 180f, new Vector3(-0.5f, 0, 1.5f), CharacterPose.Sleep, 0.58f);
+            // Nap spans the middle and right seats.
+            float napX = (X(800f) + X(1040f)) * 0.5f;
+            NapSpot = Spot("Sofa nap", SpotKind.Nap, new Vector3(napX, 0, seatZ), 180f, new Vector3(napX, 0, 1.95f), CharacterPose.Sleep, OnPicture(0f, 650f, seatZ).y);
             NapSpot.Energy = 2f;
             NapSpot.DurationRange = new Vector2(25f, 45f);
             NapSpot.NapSeats.Add(seats[1]);
@@ -209,79 +294,31 @@ namespace CozyGame.Lobby
             seats[1].NapParent = NapSpot;
             seats[2].NapParent = NapSpot;
 
-            Put(LobbyArt.CoffeeTableSprite, new Vector3(-1f, 0, 0.55f));
-            var mugSteam = new GameObject("MugSteam");
-            mugSteam.transform.SetParent(_art, false);
-            mugSteam.transform.position = new Vector3(-1.59f, 0.78f, 0.5f);
-            mugSteam.AddComponent<Steam>();
-
-            Put(LobbyArt.ArmchairSprite, new Vector3(2.0f, 0, 1.68f));
-            var chair = new GameObject("ArmchairFrame").transform;
-            chair.SetParent(_root, false);
-            chair.SetPositionAndRotation(new Vector3(2.0f, 0, 1.6f), Quaternion.Euler(0, 120f, 0));
-            var chairSpot = Spot("Armchair", SpotKind.Seat, new Vector3(2.0f, 0, 1.55f), 120f,
-                chair.TransformPoint(new Vector3(0, 0, 0.95f)), CharacterPose.Sit, 0.64f);
-            chairSpot.Energy = 0.6f; chairSpot.Fun = 0.35f; chairSpot.Social = 0.2f;
-            chairSpot.DurationRange = new Vector2(18f, 35f);
-            chairSpot.LookTarget = tvTarget;
-
-            Put(LobbyArt.CounterSprite, new Vector3(-5.7f, 0, 1.05f));
-            var steam = new GameObject("CoffeeSteam");
-            steam.transform.SetParent(_art, false);
-            steam.transform.position = new Vector3(-5.72f, 1.2f, 1.0f);
-            steam.AddComponent<Steam>();
-            var coffee = Spot("Coffee machine", SpotKind.Coffee, new Vector3(-4.95f, 0, 1.0f), -90f, new Vector3(-4.95f, 0, 1.0f), CharacterPose.Idle, 0f);
+            // Coffee from the espresso machine on the sideboard.
+            var coffeeAt = SideboardPos + new Vector3(-0.05f, 0, -0.7f);
+            var coffee = Spot("Coffee machine", SpotKind.Coffee, coffeeAt, 0f, coffeeAt, CharacterPose.Idle, 0f);
             coffee.Coffee = 2f;
             coffee.DurationRange = new Vector2(3.5f, 5f);
 
-            var window = Spot("Window", SpotKind.Window, new Vector3(1.3f, 0, 2.75f), 0f, new Vector3(1.3f, 0, 2.75f), CharacterPose.Idle, 0f);
+            // Tea at the coffee table (the teapot).
+            var tea = Spot("Teapot", SpotKind.Coffee, new Vector3(-0.1f, 0, 0.8f), 0f, new Vector3(-0.1f, 0, 0.8f), CharacterPose.Idle, 0f);
+            tea.Coffee = 2f;
+            tea.DurationRange = new Vector2(3.5f, 5f);
+
+            var window = Spot("Window", SpotKind.Window, new Vector3(1.29f, 0, 2.7f), 0f, new Vector3(1.29f, 0, 2.7f), CharacterPose.Idle, 0f);
             window.Fun = 0.6f;
             window.DurationRange = new Vector2(7f, 14f);
 
-            Put(LobbyArt.BookshelfSprite, new Vector3(-4.1f, 0, 3.05f));
-            Put(LobbyArt.FloorLampSprite, new Vector3(-3.15f, 0, 2.75f));
-            var lampGlow = Put(SpriteKit.SoftCircle, new Vector3(-3.15f, 1.62f, 2.74f), 0, name: "LampGlow");
-            lampGlow.transform.localScale = Vector3.one * 2.4f;
-            var lampTw = lampGlow.gameObject.AddComponent<Twinkle>();
-            lampTw.Target = lampGlow;
-            lampTw.BaseColor = new Color(1f, 0.8f, 0.5f, 0.38f);
-            lampTw.Amount = 0.12f;
-
-            int pv = 0;
-            foreach (var p in new[] { new Vector3(-5.65f, 0, 2.8f), new Vector3(2.45f, 0, 3.02f) })
+            // Watching TV cross-legged on the floor pillows.
+            foreach (var p in PillowPos)
             {
-                var plant = Put(LobbyArt.PlantSprite(pv++), p);
-                plant.gameObject.AddComponent<Sway>();
-            }
-
-            Put(LobbyArt.CatBowl, CatBowl + new Vector3(0, 0, 0.05f));
-
-            // Retro TV (front-facing art; the TV frame transform keeps the old angled interaction points).
-            var tvFrame = new GameObject("TV");
-            tvFrame.transform.SetParent(_root, false);
-            tvFrame.transform.SetPositionAndRotation(new Vector3(3.7f, 0, 2.95f), Quaternion.Euler(0, 180f, 0));
-            var tvArt = Put(LobbyArt.TvSprite, new Vector3(3.7f, 0, 2.98f), name: "TvArt");
-            var screen = Put(LobbyArt.TvScreen, new Vector3(3.7f - 0.1f, 1.08f, 2.99f), name: "Screen");
-            screen.sortingOrder = -1;
-            var glow = Put(SpriteKit.SoftCircle, new Vector3(3.6f, 1.08f, 2.7f), 1, name: "ScreenGlow");
-            glow.transform.localScale = new Vector3(2.4f, 1.8f, 1f);
-            Tv = tvFrame.AddComponent<TvSet>();
-            Tv.Screen = screen;
-            Tv.Glow = glow;
-            Tv.Front = tvFrame.transform.TransformPoint(new Vector3(0, 0, 1.3f));
-            Tv.ScreenWorld = new Vector3(3.6f, 1.08f, 2.95f);
-
-            foreach (var local in new[] { new Vector3(-0.45f, 0, 1.75f), new Vector3(0.55f, 0, 1.6f) })
-            {
-                var pos = tvFrame.transform.TransformPoint(local);
-                pos.y = 0;
-                var toTv = Tv.ScreenWorld - pos;
+                var pos = p + new Vector3(0f, 0f, -0.06f);
+                var toTv = tvTarget - pos;
                 float yaw = Mathf.Atan2(toTv.x, toTv.z) * Mathf.Rad2Deg;
-                Put(LobbyArt.FloorCushion, pos + new Vector3(0, 0, 0.06f));
-                var cushion = Spot("TV cushion", SpotKind.TvCushion, pos, yaw, pos, CharacterPose.Sit, 0.3f);
-                cushion.Fun = 1f; cushion.Energy = 0.2f; cushion.Social = 0.3f;
-                cushion.DurationRange = new Vector2(20f, 40f);
-                cushion.LookTarget = Tv.ScreenWorld;
+                var spot = Spot("TV pillow", SpotKind.TvCushion, pos, yaw, pos + new Vector3(0f, 0f, -0.45f), CharacterPose.FloorSit, 0.11f);
+                spot.Fun = 1f; spot.Energy = 0.3f; spot.Social = 0.3f;
+                spot.DurationRange = new Vector2(20f, 40f);
+                spot.LookTarget = tvTarget;
             }
         }
 
@@ -298,6 +335,26 @@ namespace CozyGame.Lobby
             s.Approach = approach;
             Spots.Add(s);
             return s;
+        }
+
+        // ---------------- Lights ----------------
+
+        /// <summary>Every light source in the room, for RoomLighting's light pools and glows.</summary>
+        public readonly List<RoomLighting.LightSource> Lights = new();
+
+        void AddLight(Vector3 pos, float radius, float strength, Color glow = default, float glowSize = 0f, bool flicker = false) =>
+            Lights.Add(new RoomLighting.LightSource { Position = pos, Radius = radius, Strength = strength, Glow = glow, GlowSize = glowSize, Flicker = flicker });
+
+        void BuildLights()
+        {
+            var warm = new Color(1f, 0.76f, 0.45f, 0.32f);
+            AddLight(OnPicture(345f, 355f, 3.1f), 2.1f, 0.95f, warm, 2.6f);              // floor lamp
+            AddLight(new Vector3(-2.6f, 0.3f, 2.0f), 1.5f, 0.45f);                           // its pool on the floor
+            AddLight(Tv.ScreenWorld, 1.45f, 0.65f, new Color(0.7f, 0.74f, 1f, 0.16f), 1.8f); // TV
+            AddLight(OnPicture(1300f, 298f, 3.3f), 1.3f, 0.85f);                            // window
+            AddLight(new Vector3(1.4f, 0.05f, 1.9f), 1.0f, 0.3f);                            // window light on the floor
+            AddLight(new Vector3(DoorX, 1.1f, 3.3f), 0.7f, 0.2f);                             // door
+            AddLight(SideboardPos + new Vector3(0f, 1.0f, 0f), 0.75f, 0.3f);                 // coffee machine
         }
     }
 }

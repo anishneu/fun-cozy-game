@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace CozyGame.NinjaSamurai
 {
-    [CreateAssetMenu(menuName = "Cozy Game/Ninja vs Samurai/Block Skill", fileName = "Block")]
+    [CreateAssetMenu(menuName = "Cozy Central/Ninja vs Samurai/Block Skill", fileName = "Block")]
     public sealed class BlockSkill : SkillDefinition
     {
         public float duration = 1.3f;

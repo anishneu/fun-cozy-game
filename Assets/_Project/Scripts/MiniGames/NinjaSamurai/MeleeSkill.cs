@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace CozyGame.NinjaSamurai
 {
-    [CreateAssetMenu(menuName = "Cozy Game/Ninja vs Samurai/Melee Skill", fileName = "Melee")]
+    [CreateAssetMenu(menuName = "Cozy Central/Ninja vs Samurai/Melee Skill", fileName = "Melee")]
     public sealed class MeleeSkill : SkillDefinition
     {
         public float damage = 20f;

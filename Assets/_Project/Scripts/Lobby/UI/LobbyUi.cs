@@ -91,8 +91,11 @@ namespace CozyGame.Lobby
             if (_dir.Weather != null)
             {
                 var w = _dir.Weather.Current;
-                _weatherText.text = w.ToString();
-                _weatherIcon.sprite = SpriteKit.Icon(w == Weather.Rainy ? IconKind.Drop : w == Weather.Snowy ? IconKind.Snow : w == Weather.Windy ? IconKind.Cloud : IconKind.Sun);
+                // A clear sky reads as "Sunny" by day, "Sunset" at dusk and "Clear night" after dark.
+                float ev = _dir.Weather.Evening;
+                bool night = w == Weather.Sunny && ev > 0.8f;
+                _weatherText.text = w != Weather.Sunny ? w.ToString() : night ? "Clear night" : ev > 0.5f ? "Sunset" : "Sunny";
+                _weatherIcon.sprite = SpriteKit.Icon(w == Weather.Rainy ? IconKind.Drop : w == Weather.Snowy ? IconKind.Snow : w == Weather.Windy ? IconKind.Cloud : night ? IconKind.Moon : IconKind.Sun);
                 _weatherIcon.color = w == Weather.Sunny ? UiKit.GoldColor : w == Weather.Rainy ? new Color(0.6f, 0.78f, 1f) : Color.white;
             }
             int count = _dir.Friends.Count(f => !f.IsLeaving);

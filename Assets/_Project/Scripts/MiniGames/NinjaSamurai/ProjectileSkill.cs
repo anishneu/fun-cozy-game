@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace CozyGame.NinjaSamurai
 {
-    [CreateAssetMenu(menuName = "Cozy Game/Ninja vs Samurai/Projectile Skill", fileName = "Shuriken")]
+    [CreateAssetMenu(menuName = "Cozy Central/Ninja vs Samurai/Projectile Skill", fileName = "Shuriken")]
     public sealed class ProjectileSkill : SkillDefinition
     {
         public float damage = 14f;

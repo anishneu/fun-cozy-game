@@ -154,7 +154,10 @@ namespace CozyGame.Core
             if (label.Rect != null) Destroy(label.Rect.gameObject);
         }
 
-        void LateUpdate()
+        void LateUpdate() => UpdateLabels();
+
+        /// <summary>Place every label over its target for the current camera (also called before dev screenshots).</summary>
+        public void UpdateLabels()
         {
             var cam = Camera.main;
             for (int i = _labels.Count - 1; i >= 0; i--)

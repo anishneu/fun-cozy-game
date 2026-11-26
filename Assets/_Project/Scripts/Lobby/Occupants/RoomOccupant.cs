@@ -43,7 +43,7 @@ namespace CozyGame.Lobby
             o.Anim = go.AddComponent<CharacterAnimator>();
             o.Anim.Visual = o.Visual;
             o.Motor = CharacterMotor.Add(go, o.Visual.TotalHeight, 0.28f);
-            o.Motor.walkSpeed = 2.2f;
+            o.Motor.walkSpeed = 1.8f;   // an easy stroll: about 3 steps a second
             o.Motor.runSpeed = 3.8f;
             o.Steering = AgentSteering.Add(go, o.Motor);
             o._nameTag = WorldUI.Instance.Add(go.transform, Vector3.up * (o.Visual.TotalHeight + 0.25f), displayName, 18,
@@ -70,7 +70,7 @@ namespace CozyGame.Lobby
             {
                 if (Spot == null) return Visual.TotalHeight;
                 if (Spot.Kind == SpotKind.Nap) return Spot.SeatHeight + 0.55f;
-                if (Spot.Pose == CharacterPose.Sit) return Visual.TotalHeight - Visual.HipHeight + Spot.SeatHeight;
+                if (Spot.Pose is CharacterPose.Sit or CharacterPose.FloorSit) return Visual.TotalHeight - Visual.HipHeight + Spot.SeatHeight;
                 return Visual.TotalHeight;
             }
         }
@@ -114,6 +114,19 @@ namespace CozyGame.Lobby
         {
             if (string.IsNullOrEmpty(text)) return;
             WorldUI.Instance.Say(transform, Vector3.up * (HeadHeight + 0.55f), text, seconds);
+            // Mouth moves for about as long as it takes to say the line.
+            float talk = Mathf.Clamp(0.4f + text.Length * 0.055f, 0.6f, seconds);
+            Anim?.Talk(talk);
+            // Friends nearby turn to look at whoever is speaking.
+            var dir = LobbyDirector.Instance;
+            if (dir == null) return;
+            var head = transform.position + Vector3.up * HeadHeight;
+            foreach (var f in dir.Friends)
+            {
+                if (f == null || f.Occupant == null || f.Occupant == this) continue;
+                if ((f.Occupant.transform.position - transform.position).sqrMagnitude > 9f) continue;
+                f.LookAt(head, talk + 0.8f);
+            }
         }
 
         public async void SayTopic(DialogueTopic topic, string listener = null, string situation = null)

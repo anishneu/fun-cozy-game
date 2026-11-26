@@ -16,22 +16,17 @@ MonoBehaviour:
   displayName: Mika
   personality: Bubbly barista who can't stop talking about coffee.
   appearance:
-    bodyId: body_regular
-    hairId: hair_bob
+    gender: Female
     skinTone: {r: 0.92941177, g: 0.7529412, b: 0.627451, a: 1}
     hairColor: {r: 0.8980392, g: 0.56078434, b: 0.69411767, a: 1}
-    topColor: {r: 0.95686275, g: 0.72156864, b: 0.78431374, a: 1}
-    bottomColor: {r: 0.29803923, g: 0.3647059, b: 0.6117647, a: 1}
-    accentColor: {r: 1, g: 0.9411765, b: 0.84705883, a: 1}
-    eyeStyle: Round
-    mouthStyle: Grin
-    faceExtra: None
     eyeColor: {r: 0.47843137, g: 0.2901961, b: 0.22745098, a: 1}
-    topStyle: Hoodie
-    bottomStyle: Skirt
+    clothesTop: {r: 0.8980392, g: 0.5921569, b: 0.69803923, a: 1}
+    clothesBottom: {r: 0, g: 0, b: 0, a: 0}
+    topColor: {r: 0.95686275, g: 0.72156864, b: 0.78431374, a: 1}
+    accentColor: {r: 1, g: 0.9411765, b: 0.84705883, a: 1}
   chattiness: 0.8
   favoriteSpot: 2
-  styleVersion: 4
+  styleVersion: 8
   lines:
   - topic: 0
     lines:

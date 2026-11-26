@@ -44,7 +44,7 @@ namespace CozyGame.Core
             if (!Application.CanStreamedLevelBeLoaded(target.ToString()))
             {
                 Debug.LogError($"[SceneLoader] Scene '{target}' is not in Build Settings. " +
-                               "Run 'Cozy Game > Setup > Run Phase 0 Setup'.");
+                               "Run 'Cozy Central > Setup > Run Phase 0 Setup'.");
                 return false;
             }
             StartCoroutine(LoadRoutine(target, payload, tip));

@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace CozyGame.NinjaSamurai
 {
-    [CreateAssetMenu(menuName = "Cozy Game/Ninja vs Samurai/War Cry Skill", fileName = "WarCry")]
+    [CreateAssetMenu(menuName = "Cozy Central/Ninja vs Samurai/War Cry Skill", fileName = "WarCry")]
     public sealed class WarCrySkill : SkillDefinition
     {
         public float radius = 8f;

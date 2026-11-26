@@ -13,7 +13,8 @@ namespace CozyGame.Core
         public readonly int W, H;
         readonly Color[] _px;
 
-        public static readonly Color Ink = new(0.2f, 0.14f, 0.2f, 1f);
+        /// <summary>Default outline color: a soft plum brown, never pure black (keeps the art painterly).</summary>
+        public static readonly Color Ink = new(0.3f, 0.2f, 0.24f, 1f);
 
         public Painter(int w, int h)
         {
@@ -21,6 +22,8 @@ namespace CozyGame.Core
             H = h;
             _px = new Color[w * h];
         }
+
+        public Color GetPixel(int x, int y) => (uint)x < (uint)W && (uint)y < (uint)H ? _px[y * W + x] : Color.clear;
 
         public void Clear(Color c)
         {
@@ -219,6 +222,31 @@ namespace CozyGame.Core
         }
 
         /// <summary>Subtle paper grain over existing pixels (keeps alpha).</summary>
+        /// <summary>
+        /// Painterly brush texture: low-frequency mottling plus faint directional strokes on painted
+        /// pixels, so flat fills read as gouache / watercolor instead of vector shapes.
+        /// </summary>
+        public void Mottle(float amount, float scale, int seed, float strokes = 0.5f)
+        {
+            float ox = (seed % 997) * 3.17f, oy = (seed % 769) * 5.31f;
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    int i = y * W + x;
+                    if (_px[i].a <= 0f) continue;
+                    float n = Mathf.PerlinNoise(x * scale + ox, y * scale + oy) * 0.65f + Mathf.PerlinNoise(x * scale * 2.7f + oy, y * scale * 2.7f + ox) * 0.35f;
+                    float st = Mathf.PerlinNoise(x * scale * 0.6f + ox, y * scale * 6f + oy);
+                    float k = 1f + (n - 0.5f) * amount + (st - 0.5f) * amount * strokes;
+                    _px[i].r = Mathf.Clamp01(_px[i].r * k);
+                    _px[i].g = Mathf.Clamp01(_px[i].g * k);
+                    _px[i].b = Mathf.Clamp01(_px[i].b * (k * 0.97f + 0.03f));
+                }
+        }
+
+        /// <summary>Hand-inked line wobble: add to an outline's SDF so its weight swells and thins like a brush pen.</summary>
+        public static float Wobble(float x, float y, float amp, float freq = 0.06f) =>
+            (Mathf.PerlinNoise(x * freq + 13.1f, y * freq + 7.7f) - 0.5f) * 2f * amp;
+
         public void Grain(float amount, int seed)
         {
             var rng = new System.Random(seed);

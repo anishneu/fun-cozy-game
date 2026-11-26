@@ -41,7 +41,7 @@ namespace CozyGame.EditorTools
             (SceneId.NinjaSamurai, typeof(NinjaSamuraiMatch)),
         };
 
-        [MenuItem("Cozy Game/Setup/Run Full Setup")]
+        [MenuItem("Cozy Central/Setup/Run Full Setup")]
         public static void RunFullSetup()
         {
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
@@ -71,7 +71,7 @@ namespace CozyGame.EditorTools
             Debug.Log("[Setup] Full setup done. Open Bootstrap and press Play.");
         }
 
-        [MenuItem("Cozy Game/Setup/Run Phase 0 Setup")]
+        [MenuItem("Cozy Central/Setup/Run Phase 0 Setup")]
         public static void RunPhase0() => RunFullSetup();
 
         static string ScenePath(SceneId id) => $"{Root}/Scenes/{id}.unity";
@@ -180,7 +180,7 @@ namespace CozyGame.EditorTools
             return asset;
         }
 
-        [MenuItem("Cozy Game/Debug/Open Save Folder")]
+        [MenuItem("Cozy Central/Debug/Open Save Folder")]
         static void OpenSaveFolder() =>
             EditorUtility.RevealInFinder(Path.Combine(Application.persistentDataPath, "saves"));
     }

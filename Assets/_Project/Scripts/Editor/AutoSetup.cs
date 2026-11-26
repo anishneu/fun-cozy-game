@@ -5,7 +5,7 @@ using UnityEngine;
 namespace CozyGame.EditorTools
 {
     /// <summary>
-    /// Runs "Cozy Game > Setup > Run Full Setup" automatically the first time the project is
+    /// Runs "Cozy Central > Setup > Run Full Setup" automatically the first time the project is
     /// opened (or after pulling code that needs new data), so the scenes and data assets
     /// always exist before you press Play.
     /// </summary>
@@ -28,7 +28,7 @@ namespace CozyGame.EditorTools
                 EditorApplication.delayCall += TryRun;
                 return;
             }
-            Debug.Log("[Setup] First run detected, running Cozy Game > Setup > Run Full Setup...");
+            Debug.Log("[Setup] First run detected, running Cozy Central > Setup > Run Full Setup...");
             ProjectSetup.RunFullSetup();
         }
     }

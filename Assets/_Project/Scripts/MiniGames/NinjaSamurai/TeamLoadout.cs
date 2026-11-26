@@ -6,7 +6,7 @@ using UnityEngine;
 namespace CozyGame.NinjaSamurai
 {
     /// <summary>A team's stats + 4 skills. Edit Resources/Data/NinjaSamurai/NinjaLoadout / SamuraiLoadout.</summary>
-    [CreateAssetMenu(menuName = "Cozy Game/Ninja vs Samurai/Team Loadout", fileName = "Loadout")]
+    [CreateAssetMenu(menuName = "Cozy Central/Ninja vs Samurai/Team Loadout", fileName = "Loadout")]
     public sealed class TeamLoadout : ScriptableObject
     {
         public Team team;

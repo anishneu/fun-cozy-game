@@ -123,15 +123,17 @@ namespace CozyGame.Core
             // Lofi film grain on everything; stronger in the 2D room.
             var grain = profile.Add<FilmGrain>(true);
             grain.type.Override(FilmGrainLookup.Medium1);
-            grain.intensity.Override(preset == LookPreset.LofiRoom ? 0.12f : 0.15f);
+            grain.intensity.Override(preset == LookPreset.LofiRoom ? 0.07f : 0.15f);
             grain.response.Override(0.7f);
 
             if (preset == LookPreset.LofiRoom)
             {
-                bloom.intensity.Override(0.45f);
-                bloom.threshold.Override(0.9f);
+                // Rich, contrasty lofi color: deep shadows, saturated lamp light, no milky haze.
+                bloom.intensity.Override(0.35f);
+                bloom.threshold.Override(1f);
                 vignette.intensity.Override(0.16f);
-                color.contrast.Override(10f);
+                color.contrast.Override(20f);
+                color.saturation.Override(22f);
             }
 
             return new CozyLookHandle { Sun = sun, Profile = profile, Color = color, Vignette = vignette };

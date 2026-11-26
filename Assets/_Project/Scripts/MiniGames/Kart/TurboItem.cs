@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace CozyGame.Kart
 {
-    [CreateAssetMenu(menuName = "Cozy Game/Kart/Turbo Item", fileName = "Turbo")]
+    [CreateAssetMenu(menuName = "Cozy Central/Kart/Turbo Item", fileName = "Turbo")]
     public sealed class TurboItem : KartItem
     {
         public float seconds = 1.6f;

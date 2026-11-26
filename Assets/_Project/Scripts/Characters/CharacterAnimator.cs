@@ -2,17 +2,16 @@ using UnityEngine;
 
 namespace CozyGame.Characters
 {
-    public enum CharacterPose { Idle, Sit, Sleep, Drink, Drive, Wave, Cheer, Dance, Attack, Block, Stunned, Carry, Down, Throw }
+    public enum CharacterPose { Idle, Sit, Sleep, Drink, Drive, Wave, Cheer, Dance, Attack, Block, Stunned, Carry, Down, Throw, FloorSit }
 
     /// <summary>
-    /// Procedural animation for the chibi CharacterVisual: a light bouncy walk (thighs swing, the
-    /// trailing knee folds, shoes stay level), idle breathing and head sway, blinking, poses and
-    /// one-shot gestures.
-    /// Arm/leg angles are authored as "lift": positive swings a limb forward in profile and
-    /// outward (away from the body) seen from the front or back. Knees are negative-only (they
-    /// only fold backward). Every angle is blended as a plain number (never a quaternion short
-    /// path) and clamped to a safe range, so limbs can't spin through the body or snap.
+    /// Frame-by-frame animation for the sprite-sheet people: picks the animation for the current pose
+    /// (idle, walk, sit, sip, nap, drive, gestures and mini-game moves), steps its frames at a
+    /// pace that suits it (walking follows the movement speed, sipping holds the mug most of the
+    /// time and lifts it now and then), blinks, moves the mouth while talking, and rests seated or
+    /// napping characters on their seat.
     /// </summary>
+    [DefaultExecutionOrder(400)]
     public sealed class CharacterAnimator : MonoBehaviour
     {
         public CharacterVisual Visual;
@@ -27,24 +26,22 @@ namespace CozyGame.Characters
         /// <summary>Height of the seat surface for Sit/Drink/Drive (and the bed for Sleep), in the visual's parent space.</summary>
         public float SeatHeight = 0.45f;
 
+        /// <summary>Ground covered by one step of the walk frames, in meters (at the standard height).</summary>
+        const float StepLength = 0.55f;
+
         CharacterPose _oneShot;
-        float _oneShotUntil, _oneShotLength;
-        float _phase, _seed, _nextBlink, _blinkUntil, _walkBlend;
-        // Idle fidgets (look around, stretch, scratch head, heel bounce) and the paper "turn" squash.
-        int _fidget = -1;
-        float _fidgetStart, _fidgetUntil, _nextFidget, _turnUntil;
-        PaperView _lastView;
-        Rig _cur;
-        bool _init;
+        float _oneShotUntil, _oneShotLength, _talkUntil;
+        float _clock, _walkPhase, _seed, _nextBlink, _blinkUntil;
+        string _anim;
 
         void Awake()
         {
             _seed = Random.value * 10f;
             _nextBlink = Time.time + Random.Range(1f, 4f);
-            _nextFidget = Time.time + Random.Range(4f, 9f);
         }
 
         public bool IsPlayingOneShot => Time.time < _oneShotUntil;
+        public bool IsTalking => Time.time < _talkUntil;
 
         public void PlayOneShot(CharacterPose pose, float seconds)
         {
@@ -55,316 +52,106 @@ namespace CozyGame.Characters
 
         public void CancelOneShot() => _oneShotUntil = 0f;
 
-        struct Rig
-        {
-            public Vector2 body;
-            public float bodyRot, torso, head, thighL, thighR, kneeL, kneeR, armL, armR;
-            public float thighScaleL, thighScaleR, squash, eyes;
+        /// <summary>Move the mouth for a while, as if saying a line.</summary>
+        public void Talk(float seconds) => _talkUntil = Mathf.Max(_talkUntil, Time.time + seconds);
 
-            public static Rig Rest => new() { thighScaleL = 1f, thighScaleR = 1f, squash = 1f, eyes = 1f };
-
-            public static Rig Lerp(Rig a, Rig b, float k) => new()
-            {
-                body = Vector2.Lerp(a.body, b.body, k),
-                bodyRot = Mathf.Lerp(a.bodyRot, b.bodyRot, k),
-                torso = Mathf.Lerp(a.torso, b.torso, k),
-                head = Mathf.Lerp(a.head, b.head, k),
-                thighL = Mathf.Lerp(a.thighL, b.thighL, k), thighR = Mathf.Lerp(a.thighR, b.thighR, k),
-                kneeL = Mathf.Lerp(a.kneeL, b.kneeL, k), kneeR = Mathf.Lerp(a.kneeR, b.kneeR, k),
-                armL = Mathf.Lerp(a.armL, b.armL, k), armR = Mathf.Lerp(a.armR, b.armR, k),
-                thighScaleL = Mathf.Lerp(a.thighScaleL, b.thighScaleL, k), thighScaleR = Mathf.Lerp(a.thighScaleR, b.thighScaleR, k),
-                squash = Mathf.Lerp(a.squash, b.squash, k),
-                eyes = b.eyes,
-            };
-
-            public void Clamp()
-            {
-                bodyRot = Mathf.Clamp(bodyRot, -95f, 95f);
-                torso = Mathf.Clamp(torso, -15f, 15f);
-                head = Mathf.Clamp(head, -20f, 20f);
-                thighL = Mathf.Clamp(thighL, -50f, 100f); thighR = Mathf.Clamp(thighR, -50f, 100f);
-                kneeL = Mathf.Clamp(kneeL, -125f, 0f); kneeR = Mathf.Clamp(kneeR, -125f, 0f);
-                armL = Mathf.Clamp(armL, -70f, 180f); armR = Mathf.Clamp(armR, -70f, 180f);
-                thighScaleL = Mathf.Clamp(thighScaleL, 0.3f, 1.05f); thighScaleR = Mathf.Clamp(thighScaleR, 0.3f, 1.05f);
-                squash = Mathf.Clamp(squash, 0.92f, 1.08f);
-                body.y = Mathf.Clamp(body.y, -0.5f, 2f);
-            }
-        }
+        /// <summary>Kept for tools: idle variations are part of the frames now.</summary>
+        public void PlayFidget(int id) { }
 
         void LateUpdate()
         {
             var v = Visual;
-            if (v == null || v.Body == null) return;
-
-            float t = Time.time + _seed;
+            if (v == null || v.People == null) return;
             float dt = Time.deltaTime;
+            _clock += dt;
             bool lying = Pose is CharacterPose.Sleep or CharacterPose.Down;
             var pose = IsPlayingOneShot && !lying ? _oneShot : Pose;
+            // Looks without a folded-legs pose stand by the floor cushion instead.
+            if (pose == CharacterPose.FloorSit && !v.People.CanFloorSit) pose = CharacterPose.Idle;
             float progress = IsPlayingOneShot ? 1f - (_oneShotUntil - Time.time) / _oneShotLength : 0f;
-            bool side = v.View == PaperView.Side;
-
-            var r = Rig.Rest;
-            // Idle: breathing, a slow head sway, arms resting a little away from the body.
-            r.squash = 1f + Mathf.Sin(t * 2.2f) * 0.01f;
-            r.head = Mathf.Sin(t * 0.8f) * 2.5f;
-            r.armL = r.armR = side ? 3f : 7f + Mathf.Sin(t * 2.2f) * 1.2f;
-            r.kneeL = r.kneeR = -2f;
-
             bool moving = Speed > 0.15f && !lying && !Seated(pose);
-            _walkBlend = Mathf.MoveTowards(_walkBlend, moving ? 1f : 0f, dt * 6f);
-            if (_walkBlend > 0f)
-            {
-                _phase += dt * (6.4f + Speed * 2.2f) * Mathf.Max(0.3f, _walkBlend);
-                float s = Mathf.Sin(_phase);
-                float wb = _walkBlend;
-                float bounce = Mathf.Abs(Mathf.Cos(_phase));
-                r.body.y += bounce * 0.022f * wb;
-                r.squash = Mathf.Lerp(r.squash, 1f + (bounce - 0.5f) * 0.035f, wb);
-                if (side)
-                {
-                    float amp = Mathf.Lerp(26f, 36f, Mathf.Clamp01(Speed / 5f));
-                    r.thighL = s * amp * wb;
-                    r.thighR = -s * amp * wb;
-                    // The leg swinging forward folds its knee, then straightens to land.
-                    r.kneeL = -Mathf.Max(0f, Mathf.Sin(_phase + 0.9f)) * 48f * wb - 2f;
-                    r.kneeR = -Mathf.Max(0f, Mathf.Sin(_phase + Mathf.PI + 0.9f)) * 48f * wb - 2f;
-                    r.armL = Mathf.Lerp(r.armL, -s * amp * 1.0f, wb);
-                    r.armR = Mathf.Lerp(r.armR, s * amp * 1.0f, wb);
-                    r.bodyRot = -Mathf.Clamp(2f + Speed * 1.0f, 0f, 6f) * wb;
-                    r.head = Mathf.Lerp(r.head, 2f + Mathf.Sin(_phase * 2f) * 1.5f, wb);
-                }
-                else
-                {
-                    // Toward / away from the camera: knees lift alternately with a gentle sway.
-                    r.thighScaleL = 1f - Mathf.Max(0f, s) * 0.32f * wb;
-                    r.thighScaleR = 1f - Mathf.Max(0f, -s) * 0.32f * wb;
-                    r.thighL = (1f + Mathf.Max(0f, s) * 4f) * wb;
-                    r.thighR = (1f + Mathf.Max(0f, -s) * 4f) * wb;
-                    r.armL = Mathf.Lerp(r.armL, 9f + Mathf.Max(0f, -s) * 18f, wb);
-                    r.armR = Mathf.Lerp(r.armR, 9f + Mathf.Max(0f, s) * 18f, wb);
-                    r.bodyRot = s * 3f * wb;
-                    r.head = Mathf.Lerp(r.head, -s * 2.5f, wb);
-                }
-            }
 
-            // Idle fidgets: only while standing still with nothing else going on.
-            bool idle = pose == CharacterPose.Idle && Pose == CharacterPose.Idle && _walkBlend <= 0f && !IsPlayingOneShot;
-            if (!idle) { _fidget = -1; _nextFidget = Mathf.Max(_nextFidget, Time.time + 2f); }
-            else if (_fidget < 0 && Time.time > _nextFidget)
-            {
-                _fidget = Random.Range(0, 4);
-                _fidgetStart = Time.time;
-                _fidgetUntil = Time.time + (_fidget == 3 ? 1.1f : 1.8f);
-            }
-            if (_fidget >= 0)
-            {
-                float k = Mathf.Clamp01((Time.time - _fidgetStart) / (_fidgetUntil - _fidgetStart));
-                float env = Mathf.Sin(k * Mathf.PI);
-                switch (_fidget)
-                {
-                    case 0: r.head += Mathf.Sin(k * Mathf.PI * 2f) * 10f * env; break;                       // look around
-                    case 1: r.armL = r.armR = Mathf.Lerp(r.armL, 165f, env); r.squash += 0.035f * env; r.eyes = env > 0.6f ? 0f : 1f; break; // stretch
-                    case 2: r.armR = Mathf.Lerp(r.armR, 160f, env) + Mathf.Sin(t * 16f) * 6f * env; r.head += 5f * env; break; // scratch head
-                    case 3: r.body.y += Mathf.Abs(Mathf.Sin(k * Mathf.PI * 3f)) * 0.025f; r.kneeL = r.kneeR = -Mathf.Abs(Mathf.Sin(k * Mathf.PI * 3f)) * 10f; break; // heel bounce
-                }
-                if (Time.time >= _fidgetUntil) { _fidget = -1; _nextFidget = Time.time + Random.Range(5f, 11f); }
-            }
-
-            if (Seated(Pose) && pose != Pose) Seat(v, side || Pose == CharacterPose.Drive, t, ref r);
-
+            string anim;
+            int frame = 0;
             switch (pose)
             {
-                case CharacterPose.Sit:
-                case CharacterPose.Drink:
-                case CharacterPose.Drive:
-                    Seat(v, side || pose == CharacterPose.Drive, t, ref r);
-                    r.armL = r.armR = side ? 28f : 12f;
-                    if (pose == CharacterPose.Drive)
+                // Each character has a favorite way to nap (on the back, or curled up where the sheet has it).
+                case CharacterPose.Sleep: anim = _seed > 5f ? "nap2" : "nap"; break;
+                case CharacterPose.Down: anim = "down"; break;
+                case CharacterPose.Sit: anim = "sit"; frame = (int)(_clock * 0.8f + _seed) % 2; break;
+                case CharacterPose.FloorSit: anim = "floorsit"; frame = (int)(_clock * 0.8f + _seed) % 2; break;
+                case CharacterPose.Drink: anim = "sip"; frame = SipFrame(); break;
+                case CharacterPose.Drive: anim = "drive"; frame = (int)(_clock * 5f) % 2; break;
+                case CharacterPose.Wave: anim = "wave"; frame = (int)(_clock * 3.5f) % 2; break;
+                // Arms up, then a laugh with the arms down.
+                case CharacterPose.Cheer: anim = progress < 0.65f || !IsPlayingOneShot ? "cheer" : "laugh"; break;
+                case CharacterPose.Dance: anim = "dance"; frame = (int)(_clock * 4f) % 4; break;
+                case CharacterPose.Attack: anim = "attack"; frame = Mathf.Min(2, (int)(progress * 3.2f)); break;
+                case CharacterPose.Throw: anim = "throw"; frame = progress < 0.4f ? 0 : 1; break;
+                case CharacterPose.Block: anim = "block"; break;
+                case CharacterPose.Stunned: anim = "stunned"; frame = (int)(_clock * 7f) % 2; break;
+                case CharacterPose.Carry: anim = moving ? "carry" : "carry"; frame = (int)(_clock * (moving ? 6f : 2f)) % 2; break;
+                default:
+                    if (moving)
                     {
-                        r.armL = r.armR = 70f;
-                        r.thighL = r.thighR = 80f;
-                        r.kneeL = r.kneeR = -40f;
-                        r.body.y += Mathf.Sin(t * 14f) * 0.004f;
+                        anim = "walk";
+                        // Counted in steps, so the feet keep pace with the ground at any speed.
+                        _walkPhase += dt * Mathf.Max(1.6f, Speed / (StepLength * Mathf.Max(0.3f, v.Scale)));
                     }
-                    if (pose == CharacterPose.Drink)
-                    {
-                        // Hold the mug in front and lift it to sip every few seconds.
-                        float sip = Mathf.SmoothStep(0, 1, Mathf.Clamp01(Mathf.PingPong(t * 0.3f, 1.3f) - 0.15f));
-                        r.armR = Mathf.Lerp(side ? 50f : 35f, side ? 115f : 125f, sip);
-                        r.head = Mathf.Lerp(r.head, side ? 6f : 0f, sip);
-                        r.eyes = sip > 0.8f ? 0.1f : 1f;
-                    }
-                    break;
-                case CharacterPose.Sleep:
-                    // Curled up on the side, knees tucked, breathing slowly.
-                    v.Billboard.ForceFacing = 1;
-                    r.body = new Vector2(-0.04f, SeatHeight / v.Scale + 0.16f + Mathf.Sin(t * 1.3f) * 0.004f);
-                    r.bodyRot = 90f;
-                    r.thighL = 55f; r.thighR = 70f;
-                    r.kneeL = -85f; r.kneeR = -95f;
-                    r.armL = 60f; r.armR = 100f;
-                    r.head = -8f;
-                    r.eyes = 0f;
-                    r.squash = 1f + Mathf.Sin(t * 1.3f) * 0.015f;
-                    r.thighScaleL = r.thighScaleR = 1f;
-                    break;
-                case CharacterPose.Down:
-                    r.body = new Vector2(0f, 0.16f);
-                    r.bodyRot = -90f;
-                    r.armL = 150f; r.armR = 120f;
-                    r.thighL = 10f; r.thighR = -5f;
-                    r.kneeL = -30f;
-                    r.eyes = 0f;
-                    break;
-                case CharacterPose.Wave:
-                    r.armR = 150f + Mathf.Sin(t * 13f) * 18f;
-                    r.head = 6f;
-                    r.torso = side ? 0f : -3f;
-                    break;
-                case CharacterPose.Cheer:
-                {
-                    float hop = Mathf.Abs(Mathf.Sin(t * 9f));
-                    r.armL = r.armR = 150f + Mathf.Sin(t * 18f) * 10f;
-                    r.body.y += hop * 0.1f;
-                    r.squash = 0.96f + hop * 0.08f;
-                    r.kneeL = r.kneeR = -(1f - hop) * 22f;
-                    r.thighL = r.thighR = (1f - hop) * 12f;
-                    r.eyes = 0.15f;
-                    break;
-                }
-                case CharacterPose.Dance:
-                {
-                    float d = Mathf.Sin(t * 7f);
-                    r.bodyRot = d * 7f;
-                    r.torso = -d * 4f;
-                    r.body.y += Mathf.Abs(d) * 0.05f;
-                    r.armL = 110f + d * 45f;
-                    r.armR = 110f - d * 45f;
-                    r.thighL = Mathf.Max(0f, d) * 30f;
-                    r.thighR = Mathf.Max(0f, -d) * 30f;
-                    r.kneeL = -Mathf.Max(0f, d) * 50f;
-                    r.kneeR = -Mathf.Max(0f, -d) * 50f;
-                    r.head = d * 8f;
-                    break;
-                }
-                case CharacterPose.Attack:
-                {
-                    float k = Mathf.SmoothStep(0, 1, Mathf.Clamp01(progress * 1.6f));
-                    r.armR = Mathf.Lerp(170f, -30f, k);
-                    r.bodyRot = Mathf.Lerp(5f, -10f, k);
-                    r.body.x = Mathf.Sin(progress * Mathf.PI) * 0.07f;
-                    r.thighL = 20f * k; r.kneeL = -20f * k;
-                    break;
-                }
-                case CharacterPose.Throw:
-                    r.armR = Mathf.Lerp(165f, 50f, Mathf.SmoothStep(0, 1, Mathf.Clamp01(progress * 2f)));
-                    r.bodyRot = -6f;
-                    break;
-                case CharacterPose.Block:
-                    r.armL = r.armR = side ? 85f : 60f;
-                    r.bodyRot = 4f;
-                    r.kneeL = r.kneeR = -14f; r.thighL = r.thighR = 8f;
-                    break;
-                case CharacterPose.Stunned:
-                    r.bodyRot = Mathf.Sin(t * 9f) * 7f;
-                    r.head = Mathf.Sin(t * 13f) * 14f;
-                    r.armL = r.armR = 35f;
-                    r.eyes = 0.3f;
-                    break;
-                case CharacterPose.Carry:
-                    r.armL = r.armR = 168f;
+                    else { anim = "idle"; frame = (int)(_clock * 1.2f + _seed) % 2; }
                     break;
             }
+            if (!moving && anim != "walk") _walkPhase = 0f;
 
-            if (pose != CharacterPose.Sleep && v.Billboard != null) v.Billboard.ForceFacing = 0;
+            if (v.Billboard != null)
+            {
+                // Napping keeps its drawn direction; a kart driver is always seen from behind, unflipped.
+                bool driving = pose == CharacterPose.Drive;
+                v.Billboard.ForceFacing = pose == CharacterPose.Sleep || driving ? 1 : 0;
+                v.Billboard.ForceView = driving ? PaperView.Back : null;
+            }
 
-            // Blink.
+            // Blink every few seconds (frames that already show closed / happy eyes don't need it).
             if (Time.time > _nextBlink)
             {
-                _blinkUntil = Time.time + 0.12f;
-                _nextBlink = Time.time + Random.Range(2f, 5.5f);
+                _blinkUntil = Time.time + 0.13f;
+                _nextBlink = Time.time + Random.Range(2.2f, 5.5f);
             }
-            if (Time.time < _blinkUntil) r.eyes = 0f;
+            bool canBlink = anim is "idle" or "walk" or "sit" or "floorsit" or "wave" or "drive" or "block" or "carry" or "attack" or "throw" || (anim == "sip" && frame < 2);
+            bool blink = canBlink && Time.time < _blinkUntil;
+            bool talking = IsTalking && !lying && Mathf.PerlinNoise(Time.time * 7f, _seed) > 0.45f;
+            // Standing still: the talking pose while saying a line. (No blink frame swap: the blink
+            // frames are separate drawings, so swapping them in for a moment makes the hair jump.)
+            if (anim == "idle" && IsTalking && !lying) anim = "talk";
+            _anim = anim;
+            // Breathing while resting; still while walking or gesturing.
+            // (No breathing stretch: scaling the sprite by fractions of a pixel softens the painted art.)
+            v.SetBreath(0f);
 
-            float look = 0f;
-            if (LookAt.HasValue && !lying && v.Paper != null)
+            var set = v.People.Get(anim);
+            var frames = set.For(v.View);
+            if (anim == "walk") frame = (int)(_walkPhase / set.StepsFor(v.View) * frames.Length) % frames.Length;
+            v.Show(frames[Mathf.Clamp(frame, 0, frames.Length - 1)], blink, talking);
+            // Walking: a small rise and fall with every step (highest while passing, lowest as the
+            // foot lands), so the body moves smoothly between the drawn frames.
+            float bob = 0f;
+            if (anim == "walk")
             {
-                var local = v.Paper.InverseTransformPoint(LookAt.Value);
-                look = Mathf.Clamp(local.x / 1.2f, -1f, 1f);
-                r.head += look * 4f;
+                float step = Mathf.Repeat(_walkPhase, 1f);
+                bob = Mathf.Sin(step * Mathf.PI) * 0.022f * Mathf.Clamp01(Speed / 1.2f);
             }
-
-            bool frontSit = Seated(Pose) && Pose != CharacterPose.Drive && !side && !lying;
-            v.SetLegsInFront(frontSit);
-
-            r.Clamp();
-            float rate = IsPlayingOneShot ? 26f : 16f;
-            if (!_init) { _cur = r; _init = true; }
-            _cur = Rig.Lerp(_cur, r, 1f - Mathf.Exp(-rate * dt));
-            _cur.Clamp();
-            // A quick paper squash whenever the character turns to a new view.
-            if (v.View != _lastView) { _lastView = v.View; _turnUntil = Time.time + 0.14f; }
-            float pinch = Time.time < _turnUntil ? Mathf.Sin((1f - (_turnUntil - Time.time) / 0.14f) * Mathf.PI) * 0.16f : 0f;
-            Apply(v, _cur, side, pinch);
-            v.SetEyesOpen(r.eyes);
-            v.SetLook(look);
-            v.SetProp(pose == CharacterPose.Drink ? CharacterProp.Cup : CharacterProp.None);
+            v.SetOffset(Seated(pose) || lying ? SeatHeight / v.Scale : bob);
         }
 
-        static bool Seated(CharacterPose p) => p is CharacterPose.Sit or CharacterPose.Drink or CharacterPose.Drive;
-
-        void Seat(CharacterVisual v, bool sideOn, float t, ref Rig r)
+        /// <summary>Hold the mug for a few seconds, raise it, sip, lower it.</summary>
+        int SipFrame()
         {
-            r.body = new Vector2(0f, (SeatHeight - v.HipHeight) / v.Scale + 0.01f);
-            r.squash = 1f + Mathf.Sin(t * 2.2f) * 0.008f;
-            float kick = Mathf.Sin(t * 2.0f);
-            if (sideOn)
-            {
-                // Thighs along the seat, shins hanging down and swinging a little.
-                r.thighL = 84f; r.thighR = 88f;
-                r.kneeL = -80f + kick * 8f;
-                r.kneeR = -84f - kick * 8f;
-            }
-            else
-            {
-                // Seen from the front the thighs point at the camera: foreshortened, shins below.
-                r.thighScaleL = r.thighScaleR = 0.34f;
-                r.thighL = 4f + kick * 3f; r.thighR = 4f - kick * 3f;
-                r.kneeL = r.kneeR = 0f;
-            }
+            float t = Mathf.Repeat(_clock + _seed, 4.2f);
+            if (t < 2.7f) return 0;
+            if (t < 2.95f || t > 3.95f) return 1;
+            return 2;
         }
 
-        static void Apply(CharacterVisual v, Rig r, bool side, float pinch)
-        {
-            v.Body.localPosition = new Vector3(r.body.x, r.body.y, 0f);
-            v.Body.localRotation = Quaternion.Euler(0, 0, r.bodyRot);
-            v.Body.localScale = new Vector3((1f - pinch) / Mathf.Sqrt(r.squash), r.squash, 1f);
-            if (v.Torso != null) v.Torso.localRotation = Quaternion.Euler(0, 0, r.torso);
-            // Lift -> screen rotation: in profile both limbs swing toward +x (the facing side);
-            // from the front/back the left limbs mirror so positive is always outward.
-            float sL = side ? 1f : -1f;
-            float kL = side ? r.kneeL : 0f, kR = side ? r.kneeR : 0f;
-            Rot(v.LegL, r.thighL * sL);
-            Rot(v.LegR, r.thighR);
-            Rot(v.ShinL, kL * sL);
-            Rot(v.ShinR, kR);
-            // Shoes stay level with the ground.
-            Rot(v.FootL, -(r.thighL + kL) * sL);
-            Rot(v.FootR, -(r.thighR + kR));
-            Rot(v.ArmL, r.armL * sL);
-            Rot(v.ArmR, r.armR);
-            Rot(v.Head, r.head);
-
-            v.LegL.localScale = new Vector3(1f, r.thighScaleL, 1f);
-            v.LegR.localScale = new Vector3(1f, r.thighScaleR, 1f);
-            // Keep shins full length under foreshortened thighs.
-            if (v.ShinL != null) v.ShinL.localScale = new Vector3(1f, 1f / Mathf.Max(0.1f, r.thighScaleL), 1f);
-            if (v.ShinR != null) v.ShinR.localScale = new Vector3(1f, 1f / Mathf.Max(0.1f, r.thighScaleR), 1f);
-        }
-
-        static void Rot(Transform t, float z)
-        {
-            if (t != null) t.localRotation = Quaternion.Euler(0, 0, z);
-        }
+        static bool Seated(CharacterPose p) => p is CharacterPose.Sit or CharacterPose.Drink or CharacterPose.Drive or CharacterPose.FloorSit;
     }
 }

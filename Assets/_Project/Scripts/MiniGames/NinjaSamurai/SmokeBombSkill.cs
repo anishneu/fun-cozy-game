@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace CozyGame.NinjaSamurai
 {
-    [CreateAssetMenu(menuName = "Cozy Game/Ninja vs Samurai/Smoke Bomb Skill", fileName = "SmokeBomb")]
+    [CreateAssetMenu(menuName = "Cozy Central/Ninja vs Samurai/Smoke Bomb Skill", fileName = "SmokeBomb")]
     public sealed class SmokeBombSkill : SkillDefinition
     {
         public float radius = 4.5f;

@@ -31,6 +31,7 @@ namespace CozyGame.Lobby
         LobbyState _state;
         Camera _cam;
         CozyLookHandle _look;
+        public RoomLighting Lighting { get; private set; }
         float _camX;
         float _arrivalTimer;
         bool _leavingScene;
@@ -49,9 +50,10 @@ namespace CozyGame.Lobby
             var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
             _cam = camGo.AddComponent<Camera>();
             _cam.orthographic = true;
-            _cam.orthographicSize = 2.5f;
+            // Frames the room picture exactly (its height in meters).
+            _cam.orthographicSize = 1116f * LobbyRoom.MetersPerPixel * 0.5f;
             _cam.clearFlags = CameraClearFlags.SolidColor;
-            _cam.backgroundColor = new Color(0.14f, 0.1f, 0.16f);
+            _cam.backgroundColor = new Color(0.16f, 0.13f, 0.11f);
             _cam.transparencySortMode = TransparencySortMode.CustomAxis;
             _cam.transparencySortAxis = new Vector3(0f, 0f, 1f);
             _cam.nearClipPlane = 0.1f;
@@ -67,6 +69,9 @@ namespace CozyGame.Lobby
             Weather = WindowWeather.Build(transform, _look, (Lobby.Weather)_state.weather, _state.weatherNextIn);
             Weather.Changed += OnWeatherChanged;
             Weather.Curtains = Room.Curtains;
+            Weather.View = Room.WindowView;
+            Weather.DoorView = Room.DoorwayView;
+            Lighting = RoomLighting.Build(transform, Room.Lights);
 
             Ui = gameObject.AddComponent<LobbyUi>();
         }
@@ -143,6 +148,11 @@ namespace CozyGame.Lobby
 
         void Update()
         {
+            if (Lighting != null && Weather != null)
+            {
+                Weather.Evening = Lighting.Evening;
+                Lighting.Rain = Weather.RainAmount;
+            }
             if (Friends.Count < Config.maxFriends)
             {
                 _arrivalTimer -= Time.deltaTime;
@@ -164,12 +174,14 @@ namespace CozyGame.Lobby
 
         void PlaceCamera(float x)
         {
-            // Never show past the side walls (x = +/-6.25).
+            // Never show past the side walls of the room picture.
             float halfWidth = _cam.orthographicSize * _cam.aspect;
-            float maxX = Mathf.Max(0f, 6.25f - halfWidth);
-            x = Mathf.Clamp(x, -maxX, maxX);
+            float minX = LobbyRoom.LeftEdge + halfWidth, maxX = LobbyRoom.RightEdge - halfWidth;
+            x = minX <= maxX ? Mathf.Clamp(x, minX, maxX) : (LobbyRoom.LeftEdge + LobbyRoom.RightEdge) * 0.5f;
             var rot = Quaternion.Euler(22f, 0f, 0f);
-            var target = new Vector3(x, 1.3f, 1.0f);
+            // Centered on the picture's middle row.
+            float centerUp = 3.32f * Mathf.Sin(22f * Mathf.Deg2Rad) + (LobbyRoom.BaseRow - 558f) * LobbyRoom.MetersPerPixel;
+            var target = new Vector3(x, (centerUp - 1f * Mathf.Sin(22f * Mathf.Deg2Rad)) / Mathf.Cos(22f * Mathf.Deg2Rad), 1.0f);
             _cam.transform.SetPositionAndRotation(target - rot * Vector3.forward * 30f, rot);
         }
 

@@ -1,5 +1,5 @@
-# fun-cozy-game
-Claude Powered Unity Cozy Game
+# Cozy Central
+A Claude-powered cozy game made in Unity.
 
 A cozy 2.5D drawing-room lobby where friends come and go, plus two 3D mini-games launched from the TV:
 **Kart Racing** and **Ninja vs Samurai**. Your character carries through everything.
@@ -7,12 +7,12 @@ Architecture notes: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 Unity `6000.6.10f1` · URP · Input System.
 
-**Art style:** animated 2D lofi. Characters, the cat and the whole drawing room are paper-cutout sprites with soft ink outlines, a warm muted palette and film grain. They're all *painted in code* (no image files): `Painter` / `SpriteKit` for shapes and icons, `LobbyArt` for the room. Characters stay 2D in the 3D mini-games too, like paper figures in a diorama. The kart track and dojo are still simple 3D.
+**Art style:** illustrated lofi anime. The lobby is a painted living room picture (`Resources/Art/Lobby/LobbyRoom.png`) with the window glass cut out so the weather and time of day show through, and the coffee table as its own layer so people can walk behind it. Characters are painted sprite sheets (male and female adventurers; walk, sit, sip coffee, nap), recolored per player for skin, hair and eye color; the cat is an orange tabby sprite sheet. The character creator backdrop and the gear are illustrated in code. Apart from the lobby picture, everything is *drawn in code*: `ToonCanvas` (signed-distance shapes painted with outline, cel shadow and rim light, anti-aliased), `LobbyArt` for the TV picture, steam and everything outside the window, `ToonKit` for plants. Characters stay 2D in the 3D mini-games too, like paper figures in a diorama. The kart track and dojo are still simple 3D.
 
 ## Setup (once, and after pulling new code)
 
 1. Open the project in Unity Hub (`C:\GitHub\fun-cozy-game`).
-2. Menu **Cozy Game → Setup → Run Full Setup**. It creates the scenes, data assets and materials. It's safe to re-run, and it never overwrites data you've tuned.
+2. Menu **Cozy Central → Setup → Run Full Setup**. It creates the scenes, data assets and materials. It's safe to re-run, and it never overwrites data you've tuned.
 3. Open `Assets/_Project/Scenes/Bootstrap` and press **Play**.
 
 ## How to play
@@ -47,7 +47,7 @@ Debug keys (editor only): G Lobby · H Kart · J Ninja vs Samurai · K Creator �
 Everything lives in ScriptableObjects. Select one and edit it in the Inspector:
 - `Resources/Data/LobbyConfig`: friend arrival and stay times, max friends, how fast you get sleepy.
 - `Resources/Data/FriendRoster` + `Data/Friends/*`: friend looks, personality, favorite spot, their own lines.
-- `Resources/Data/CharacterOptions`: body shapes, hairstyles, color palettes.
+- `Resources/Data/CharacterOptions`: skin, hair, eye and clothing color palettes.
 - `Resources/Data/Kart/RaceConfig`, `ItemSet` + `Data/Items/*`: laps, racers, kart handling, AI, items.
 - `Resources/Data/NinjaSamurai/*Loadout` + `Data/Skills/*`: HP, speed, respawn, and each skill's numbers.
 
@@ -57,7 +57,7 @@ Unity must be closed for this project. Run it from the repo folder:
 ```powershell
 & "C:\Program Files\Unity\Hub\Editor\6000.6.10f1\Editor\Unity.exe" -batchmode -projectPath . -executeMethod CozyGame.EditorTools.SmokeTest.Run -cozySmoke -logFile smoke.log
 ```
-Look for `[Smoke] DONE ... PASS` in `smoke.log`. Add `-cozyShots <folder>` to also save screenshots of every screen (including the lobby in all three weathers).
+Look for `[Smoke] DONE ... PASS` in `smoke.log`. Add `-cozyShots <folder>` to also save screenshots of every screen (including the lobby in every weather). The lobby's time of day follows your clock (warm afternoon, golden dusk, blue night); add `-cozyEvening 0..1` to pin it (0.3 afternoon, 0.6 dusk, 1 night).
 
 ## Status
 | Phase | State |
@@ -68,11 +68,11 @@ Look for `[Smoke] DONE ... PASS` in `smoke.log`. Add `-cozyShots <folder>` to al
 | 3 Kart | Done (1 track, 2 items, AI with rubber-banding) |
 | 4 Ninja vs Samurai | Done (bots, 4 skills per team, cage/crown/escape rules) |
 | 5 Networking | **Not started.** Needs you to link the project to Unity Cloud (see below) |
-| 6 Polish | 2D lofi art pass, weather, cat, full UI redesign (rounded cards, icons, HUDs, results). No audio yet |
+| 6 Polish | Illustrated lofi redesign (characters with male / female looks, cat, room, weather, creator, UI). No audio yet |
 
 ### Phase 5 needs you first
 Online play (real friends through the door) uses Netcode for GameObjects + Unity Multiplayer Services (Relay join codes).
 Before that work can start, do this in the Unity editor: **Edit → Project Settings → Services**. Sign in, create or link a Unity Cloud project (free tier), and turn on Relay. The code is designed for it: `IInviteService` is the door's swap point.
 
 ### Custom art needed
-Hand-drawn character part sprites (same bone names as `CharacterVisual`), a painted living-room set (swap `LobbyArt` methods for sprites of the same size), a rounded custom font (`UiKit.Font`), dojo / kart / track art, music and sound effects (lofi beats + rain ambience would fit perfectly).
+Optional: hand-painted sprites can replace any generated piece at the same world size and pivot: a `LobbyArt` member (1/40 m drawing units), `PeopleArt` frames (centimeter units, feet at the origin), `CatArt` frames. Also dojo / kart / track art, music and sound effects (lofi beats + rain ambience would fit perfectly).

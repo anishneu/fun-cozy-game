@@ -103,12 +103,12 @@ namespace CozyGame.Kart
             var driverRoot = new GameObject("Driver").transform;
             driverRoot.SetParent(_body, false);
             driverRoot.localPosition = new Vector3(0, 0.34f, -0.25f);
-            driverRoot.localScale = Vector3.one * 0.58f;
+            driverRoot.localScale = Vector3.one * 0.66f;
             var visual = CharacterVisual.Create(driverRoot, Driver.appearance);
             visual.ShowShadow(false);
             _driverAnim = visual.gameObject.AddComponent<CharacterAnimator>();
             _driverAnim.Visual = visual;
-            _driverAnim.SeatHeight = 0.3f;
+            _driverAnim.SeatHeight = 0.62f;   // head and shoulders clear the seat back and rear wing
             _driverAnim.Pose = CharacterPose.Drive;
 
             if (!IsLocal)

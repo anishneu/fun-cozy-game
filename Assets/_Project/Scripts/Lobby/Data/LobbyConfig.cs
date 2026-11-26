@@ -4,7 +4,7 @@ using UnityEngine;
 namespace CozyGame.Lobby
 {
     /// <summary>Tunables for the drawing room. Edit Resources/Data/LobbyConfig.asset.</summary>
-    [CreateAssetMenu(menuName = "Cozy Game/Lobby Config", fileName = "LobbyConfig")]
+    [CreateAssetMenu(menuName = "Cozy Central/Lobby Config", fileName = "LobbyConfig")]
     public sealed class LobbyConfig : ScriptableObject
     {
         public const string ResourcePath = "Data/LobbyConfig";

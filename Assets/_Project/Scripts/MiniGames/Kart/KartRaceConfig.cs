@@ -5,7 +5,7 @@ using UnityEngine;
 namespace CozyGame.Kart
 {
     /// <summary>Race rules and kart tuning. Edit Resources/Data/Kart/RaceConfig.asset.</summary>
-    [CreateAssetMenu(menuName = "Cozy Game/Kart/Race Config", fileName = "RaceConfig")]
+    [CreateAssetMenu(menuName = "Cozy Central/Kart/Race Config", fileName = "RaceConfig")]
     public sealed class KartRaceConfig : ScriptableObject
     {
         public const string ResourcePath = "Data/Kart/RaceConfig";

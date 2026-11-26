@@ -5,7 +5,7 @@ using UnityEngine;
 namespace CozyGame.Kart
 {
     /// <summary>Items that item boxes can give. Edit Resources/Data/Kart/ItemSet.asset.</summary>
-    [CreateAssetMenu(menuName = "Cozy Game/Kart/Item Set", fileName = "ItemSet")]
+    [CreateAssetMenu(menuName = "Cozy Central/Kart/Item Set", fileName = "ItemSet")]
     public sealed class KartItemSet : ScriptableObject
     {
         public const string ResourcePath = "Data/Kart/ItemSet";

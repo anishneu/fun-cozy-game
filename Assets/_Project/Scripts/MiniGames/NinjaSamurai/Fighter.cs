@@ -74,22 +74,22 @@ namespace CozyGame.NinjaSamurai
 
         void AddTeamGear()
         {
+            // Illustrated gear: a headband and short ninjato for ninjas, a kabuto and katana for samurai.
             var hand = Visual.HandR;
-            var steel = new Color(0.86f, 0.88f, 0.94f);
             if (Team == Team.Ninja)
             {
                 var cloth = new Color(0.22f, 0.24f, 0.36f);
-                Visual.AddHeadLayer(CharacterArt.Headband(PaperView.Front, cloth), CharacterArt.Headband(PaperView.Side, cloth), CharacterArt.Headband(PaperView.Back, cloth), 69);
-                Visual.AttachSprite(hand, SpriteKit.InkLimb, new Vector2(0, -0.01f), new Vector2(0.03f, 0.26f), steel, 77);
-                Visual.AttachSprite(hand, SpriteKit.InkLimb, new Vector2(0, 0.03f), new Vector2(0.04f, 0.07f), cloth, 78);
+                Visual.AddHeadLayer(Gear.Headband(PaperView.Front, cloth), Gear.Headband(PaperView.Side, cloth), Gear.Headband(PaperView.Back, cloth), 60);
+                var blade = Gear.Blade(false);
+                Visual.AttachSprite(hand, blade, Vector2.zero, blade.bounds.size, Color.white, 77);
             }
             else
             {
                 var red = new Color(0.78f, 0.26f, 0.24f);
                 var gold = new Color(0.98f, 0.8f, 0.36f);
-                Visual.AddHeadLayer(CharacterArt.Kabuto(PaperView.Front, red, gold), CharacterArt.Kabuto(PaperView.Side, red, gold), CharacterArt.Kabuto(PaperView.Back, red, gold), 69);
-                Visual.AttachSprite(hand, SpriteKit.InkLimb, new Vector2(0, -0.03f), new Vector2(0.032f, 0.44f), steel, 77);
-                Visual.AttachSprite(hand, SpriteKit.InkLimb, new Vector2(0, 0.05f), new Vector2(0.045f, 0.11f), new Color(0.2f, 0.15f, 0.18f), 78);
+                Visual.AddHeadLayer(Gear.Kabuto(PaperView.Front, red, gold), Gear.Kabuto(PaperView.Side, red, gold), Gear.Kabuto(PaperView.Back, red, gold), 60);
+                var blade = Gear.Blade(true);
+                Visual.AttachSprite(hand, blade, Vector2.zero, blade.bounds.size, Color.white, 77);
             }
         }
 

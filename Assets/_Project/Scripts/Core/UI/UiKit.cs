@@ -7,31 +7,38 @@ using UnityEngine.UI;
 namespace CozyGame.Core
 {
     /// <summary>
-    /// Builds uGUI from code with a shared lofi theme: rounded panels with soft drop shadows,
-    /// hover-animated buttons, icons, key caps, pills, bars and cards.
-    /// ART: swap Font for a custom rounded typeface (UiKit.Font) and the procedural sprites for art.
+    /// Builds uGUI from code with the Cozy Central lofi theme: soft rounded panels with drop
+    /// shadows in deep teal, a clean rounded font, hover-animated buttons, icons, key caps,
+    /// pills, bars and cards.
     /// </summary>
     public static class UiKit
     {
-        // Lofi palette: plum night, cream text, peach / mint / lavender accents.
-        public static readonly Color PanelColor = new(0.17f, 0.13f, 0.21f, 0.94f);
-        public static readonly Color PanelLight = new(0.27f, 0.21f, 0.32f, 0.97f);
-        public static readonly Color ButtonColor = new(0.36f, 0.28f, 0.42f, 1f);
-        public static readonly Color AccentColor = new(1f, 0.70f, 0.52f, 1f);
+        // Lofi palette: deep teal panels, cream text, warm peach / mint / lavender accents.
+        public static readonly Color PanelColor = new(0.1f, 0.19f, 0.2f, 0.93f);
+        public static readonly Color PanelLight = new(0.17f, 0.29f, 0.29f, 0.97f);
+        public static readonly Color ButtonColor = new(0.23f, 0.38f, 0.37f, 1f);
+        public static readonly Color AccentColor = new(1f, 0.74f, 0.53f, 1f);
         public static readonly Color MintColor = new(0.56f, 0.88f, 0.78f, 1f);
         public static readonly Color LavenderColor = new(0.74f, 0.64f, 0.96f, 1f);
         public static readonly Color RoseColor = new(0.96f, 0.56f, 0.62f, 1f);
         public static readonly Color GoldColor = new(1f, 0.83f, 0.42f, 1f);
         public static readonly Color TextColor = new(1f, 0.95f, 0.9f, 1f);
         public static readonly Color MutedText = new(1f, 0.95f, 0.9f, 0.62f);
-        public static readonly Color DarkText = new(0.2f, 0.14f, 0.2f, 1f);
+        public static readonly Color DarkText = new(0.12f, 0.19f, 0.19f, 1f);
 
         static Font _font;
         public static Font Font
         {
             get
             {
-                if (_font == null) _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                // A clean rounded system font when there is one; Unity's built-in font otherwise.
+                if (_font == null)
+                {
+                    var installed = new System.Collections.Generic.HashSet<string>(Font.GetOSInstalledFontNames());
+                    foreach (var name in new[] { "Nunito", "Quicksand", "Varela Round", "Segoe UI Semibold", "Segoe UI", "Helvetica Neue" })
+                        if (installed.Contains(name)) { _font = Font.CreateDynamicFontFromOSFont(name, 32); break; }
+                    if (_font == null) _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                }
                 return _font;
             }
         }
@@ -177,6 +184,9 @@ namespace CozyGame.Core
         }
 
         public static Text Label(Transform parent, string text, int size = 26, TextAnchor align = TextAnchor.MiddleLeft, Color? color = null)
+            => MakeText(parent, text, size, align, color);
+
+        static Text MakeText(Transform parent, string text, int size, TextAnchor align, Color? color)
         {
             var rt = Rect("Label", parent);
             var t = rt.gameObject.AddComponent<Text>();
@@ -197,8 +207,8 @@ namespace CozyGame.Core
             var t = Label(parent, text, size, align, color ?? AccentColor);
             t.fontStyle = FontStyle.Bold;
             var s = t.gameObject.AddComponent<Shadow>();
-            s.effectColor = new Color(0.05f, 0.02f, 0.08f, 0.6f);
-            s.effectDistance = new Vector2(0, -3);
+            s.effectColor = new Color(0.03f, 0.08f, 0.08f, 0.55f);
+            s.effectDistance = new Vector2(0, -2f);
             return t;
         }
 
@@ -305,12 +315,12 @@ namespace CozyGame.Core
             var bg = Panel(parent, "Input", new Color(1f, 0.96f, 0.92f, 1f), true, 14, false);
             var field = bg.gameObject.AddComponent<InputField>();
 
-            var text = Label(bg.transform, "", 26, TextAnchor.MiddleLeft, DarkText);
+            // Typed text keeps a regular font so the caret and selection line up with the characters.
+            var text = MakeText(bg.transform, "", 26, TextAnchor.MiddleLeft, DarkText);
             text.supportRichText = false;
             text.rectTransform.Stretch(14);
 
-            var ph = Label(bg.transform, placeholder, 26, TextAnchor.MiddleLeft, new Color(DarkText.r, DarkText.g, DarkText.b, 0.4f));
-            ph.fontStyle = FontStyle.Italic;
+            var ph = MakeText(bg.transform, placeholder, 26, TextAnchor.MiddleLeft, new Color(DarkText.r, DarkText.g, DarkText.b, 0.4f));
             ph.rectTransform.Stretch(14);
 
             field.textComponent = text;

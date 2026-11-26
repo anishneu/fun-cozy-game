@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace CozyGame.NinjaSamurai
 {
-    [CreateAssetMenu(menuName = "Cozy Game/Ninja vs Samurai/Charge Skill", fileName = "Charge")]
+    [CreateAssetMenu(menuName = "Cozy Central/Ninja vs Samurai/Charge Skill", fileName = "Charge")]
     public sealed class ChargeSkill : SkillDefinition
     {
         public float speed = 13f;

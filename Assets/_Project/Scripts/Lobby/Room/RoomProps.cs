@@ -37,6 +37,8 @@ namespace CozyGame.Lobby
         public SpriteRenderer Glow;
         public Vector3 Front;
         public Vector3 ScreenWorld;
+        /// <summary>How opaque the glowing picture is over the TV in the room image.</summary>
+        public float ScreenAlpha = 1f;
 
         static readonly Color[] Shows =
         {
@@ -59,9 +61,9 @@ namespace CozyGame.Lobby
             }
             _blend = Mathf.Min(1f, _blend + Time.deltaTime * 2f);
             var c = Color.Lerp(_from, _to, _blend) * (0.85f + Mathf.PerlinNoise(Time.time * 4f, 0f) * 0.3f);
-            c.a = 1f;
+            c.a = ScreenAlpha;
             if (Screen != null) Screen.color = c;
-            if (Glow != null) Glow.color = new Color(c.r, c.g, c.b, 0.28f);
+            if (Glow != null) Glow.color = new Color(c.r, c.g, c.b, 0.16f);
         }
 
         public string Prompt(RoomOccupant who) => "TV: play a game";
@@ -104,7 +106,9 @@ namespace CozyGame.Lobby
             float gust = Mathf.Clamp01(0.55f + 0.45f * Mathf.Sin(t * 1.3f) + 0.3f * Mathf.PerlinNoise(t * 0.9f, _phase));
             float swing = Mathf.Sin(t * 0.6f) * 1.2f + _smoothed * (8f + gust * 12f) + Mathf.Sin(t * 9f) * 2.5f * _smoothed;
             // Billow outward, away from the middle of the window.
-            transform.localRotation = Quaternion.Euler(0, 0, swing * Side);
+            // Keep facing the tilted lobby camera; a calm curtain hangs still so its pixels stay crisp.
+            if (_smoothed < 0.02f) swing = 0f;
+            transform.localRotation = Quaternion.Euler(LobbyArt.Tilt, 0, 0) * Quaternion.Euler(0, 0, swing * Side);
             float billow = 1f + _smoothed * gust * 0.3f + Mathf.Sin(t * 7f) * 0.04f * _smoothed;
             transform.localScale = new Vector3(billow, 1f - _smoothed * 0.08f * gust, 1f);
         }
@@ -146,10 +150,11 @@ namespace CozyGame.Lobby
                 var go = new GameObject("Puff");
                 go.transform.SetParent(transform, false);
                 var sr = go.AddComponent<SpriteRenderer>();
-                sr.sprite = SpriteKit.SoftCircle;
+                sr.sprite = LobbyArt.SteamPuff;
                 sr.sortingOrder = 1;
                 _puffs[i] = sr;
             }
+            transform.rotation = Quaternion.Euler(LobbyArt.Tilt, 0, 0);
         }
 
         void Update()
@@ -157,9 +162,10 @@ namespace CozyGame.Lobby
             for (int i = 0; i < _puffs.Length; i++)
             {
                 float t = (Time.time * 0.45f + i / 3f) % 1f;
-                _puffs[i].transform.localPosition = new Vector3(Mathf.Sin(t * 6f + i) * 0.04f, t * 0.4f, -0.01f);
-                _puffs[i].transform.localScale = Vector3.one * (0.08f + t * 0.14f);
-                _puffs[i].color = new Color(1f, 1f, 1f, 0.45f * (1f - t));
+                var p = new Vector3(Mathf.Sin(t * 6f + i) * 0.04f, t * 0.4f, -0.01f);
+                _puffs[i].transform.localPosition = new Vector3(Mathf.Round(p.x * LobbyArt.Ppu) / LobbyArt.Ppu, Mathf.Round(p.y * LobbyArt.Ppu) / LobbyArt.Ppu, p.z);
+                _puffs[i].transform.localScale = Vector3.one * (t < 0.45f ? 0.6f : 1f);
+                _puffs[i].color = new Color(1f, 1f, 1f, (t < 0.7f ? 0.55f : 0.3f) * (1f - t * 0.6f));
             }
         }
     }

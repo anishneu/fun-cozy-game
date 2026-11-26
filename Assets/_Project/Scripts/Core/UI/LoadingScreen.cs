@@ -64,6 +64,10 @@ namespace CozyGame.Core
                 _steam[i] = puff.rectTransform;
             }
 
+            // Game logo above the steaming mug.
+            var logo = UiKit.Title(transform, "Cozy Central", 84, TextAnchor.MiddleCenter, UiKit.AccentColor);
+            logo.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(1000, 110), offset: new Vector2(0, 210));
+
             _title = UiKit.Title(transform, "Loading", 54, TextAnchor.MiddleCenter, UiKit.TextColor);
             _title.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(600, 80), offset: new Vector2(0, -90));
 

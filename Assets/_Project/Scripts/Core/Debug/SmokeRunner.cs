@@ -6,7 +6,7 @@ namespace CozyGame.Core
 {
     /// <summary>
     /// Automated play-through, started with the "-cozySmoke" command-line flag
-    /// (see Cozy Game > Debug > Run Smoke Test). It visits every scene with the player on
+    /// (see Cozy Central > Debug > Run Smoke Test). It visits every scene with the player on
     /// autopilot, plays a full race and a full Ninja vs Samurai round, then exits the
     /// editor with code 0 (no errors and both results screens reached) or 1.
     /// </summary>
@@ -50,6 +50,12 @@ namespace CozyGame.Core
 
             yield return Visit(loader, SceneId.Lobby, null, 4f, 6f);
             yield return Shot("2_lobby_sunny");
+            GameObject.Find("FrontDoor")?.SendMessage("OpenFor", 4f, SendMessageOptions.DontRequireReceiver);
+            yield return new WaitForSecondsRealtime(0.8f);
+            yield return Shot("2b_lobby_door", 1.2f);   // panned to the front door, door open
+            GameObject.Find("Cat: Toast")?.SendMessage("SmokeClimb", SendMessageOptions.DontRequireReceiver);
+            yield return null;
+            yield return Shot("2c_cat_climb");
             foreach (var w in new[] { "Rainy", "Snowy", "Windy" })
             {
                 SetWeather(w);
@@ -115,7 +121,7 @@ namespace CozyGame.Core
         }
 
         /// <summary>Renders Camera.main (+ overlay UI) to a PNG when "-cozyShots &lt;folder&gt;" is passed.</summary>
-        IEnumerator Shot(string name)
+        IEnumerator Shot(string name, float? cameraX = null)
         {
             var args = System.Environment.GetCommandLineArgs();
             int i = System.Array.IndexOf(args, "-cozyShots");
@@ -123,6 +129,8 @@ namespace CozyGame.Core
             yield return null; // (WaitForEndOfFrame never fires in batch mode)
             var cam = Camera.main;
             if (cam == null) yield break;
+            if (cameraX.HasValue) { var p = cam.transform.position; cam.transform.position = new Vector3(cameraX.Value, p.y, p.z); }
+            WorldUI.Instance?.UpdateLabels();   // labels follow this frame's positions
 
             const int W = 1600, H = 900;
             var rt = new RenderTexture(W, H, 24);
@@ -144,14 +152,19 @@ namespace CozyGame.Core
             for (int c = 0; c < canvases.Length; c++)
                 if (canvases[c] != null && canvases[c].isRootCanvas) canvases[c].renderMode = modes[c];
 
-            var tex = new Texture2D(W, H, TextureFormat.RGB24, false);
+            Save(rt, args[i + 1], name);
+        }
+
+        static void Save(RenderTexture rt, string folder, string name)
+        {
+            var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
             var active = RenderTexture.active;
             RenderTexture.active = rt;
-            tex.ReadPixels(new Rect(0, 0, W, H), 0, 0);
+            tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
             tex.Apply();
             RenderTexture.active = active;
-            System.IO.Directory.CreateDirectory(args[i + 1]);
-            System.IO.File.WriteAllBytes(System.IO.Path.Combine(args[i + 1], name + ".png"), tex.EncodeToPNG());
+            System.IO.Directory.CreateDirectory(folder);
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder, name + ".png"), tex.EncodeToPNG());
             Destroy(tex);
             rt.Release();
             Debug.Log("[Smoke] Screenshot " + name);

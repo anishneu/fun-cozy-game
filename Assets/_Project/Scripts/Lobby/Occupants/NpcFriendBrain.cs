@@ -23,6 +23,7 @@ namespace CozyGame.Lobby
         State _state;
         ActivitySpot _target, _avoid;
         float _avoidUntil, _timer, _chatTimer, _lookUntil;
+        bool _lookOverride;
         bool _exiting;
         float _energy, _fun, _coffee, _social;
 
@@ -69,7 +70,12 @@ namespace CozyGame.Lobby
             _fun = Mathf.Clamp01(_fun - 0.008f * dt);
             _coffee = Mathf.Clamp01(_coffee - 0.006f * dt);
             _social = Mathf.Clamp01(_social - 0.006f * dt);
-            if (Time.time > _lookUntil && Occupant.Spot == null) Occupant.Anim.LookAt = null;
+            if (_lookOverride && Time.time > _lookUntil)
+            {
+                // Glance over: return to what the spot looks at (the TV, the window) or straight ahead.
+                _lookOverride = false;
+                Occupant.Anim.LookAt = Occupant.Spot != null ? Occupant.Spot.LookTarget : null;
+            }
 
             switch (_state)
             {
@@ -239,6 +245,7 @@ namespace CozyGame.Lobby
         {
             Occupant.Anim.LookAt = point;
             _lookUntil = Time.time + seconds;
+            _lookOverride = true;
         }
 
         /// <summary>Someone (usually the player) needs this friend's spot.</summary>
@@ -274,7 +281,7 @@ namespace CozyGame.Lobby
         public void ReactToEmote(CharacterPose pose)
         {
             if (Random.value < 0.5f) return;
-            if (Occupant.Spot == null || Occupant.Anim.Pose == CharacterPose.Sit)
+            if (Occupant.Spot == null || Occupant.Anim.Pose is CharacterPose.Sit or CharacterPose.FloorSit)
                 Occupant.Anim.PlayOneShot(pose == CharacterPose.Dance && Occupant.Spot == null ? CharacterPose.Dance : CharacterPose.Wave, 1.6f);
             if (Random.value < 0.4f) Occupant.SayTopic(DialogueTopic.Emote);
         }

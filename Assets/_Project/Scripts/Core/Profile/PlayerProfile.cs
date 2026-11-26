@@ -39,21 +39,17 @@ namespace CozyGame.Core
     [Serializable]
     public sealed class CharacterAppearance
     {
-        public string bodyId = "body_regular";
-        public string hairId = "hair_short";
+        /// <summary>"Male" or "Female" (CozyGame.Characters.Gender).</summary>
+        public string gender = "Male";
         public Color skinTone = new(0.87f, 0.70f, 0.58f);
         public Color hairColor = new(0.2f, 0.17f, 0.2f);
-        public Color topColor = new(0.64f, 0.76f, 0.9f);
-        public Color bottomColor = new(0.3f, 0.28f, 0.33f);
-        public Color accentColor = new(0.96f, 0.93f, 0.86f);
-
-        // Style choices (names of the enums in CharacterOptions). Missing values fall back to the defaults.
-        public string eyeStyle = "Round";
-        public string mouthStyle = "Grin";
-        public string faceExtra = "None";
         public Color eyeColor = new(0.36f, 0.24f, 0.18f);
-        public string topStyle = "Jacket";
-        public string bottomStyle = "Cargo";
+        /// <summary>Hoodie and pants colors; alpha 0 keeps the outfit as painted.</summary>
+        public Color clothesTop = new(0f, 0f, 0f, 0f);
+        public Color clothesBottom = new(0f, 0f, 0f, 0f);
+        /// <summary>Kart paint and trim colors (the character's own clothes come from the sprite sheet).</summary>
+        public Color topColor = new(0.64f, 0.76f, 0.9f);
+        public Color accentColor = new(0.96f, 0.93f, 0.86f);
 
         public CharacterAppearance Clone() => (CharacterAppearance)MemberwiseClone();
     }
