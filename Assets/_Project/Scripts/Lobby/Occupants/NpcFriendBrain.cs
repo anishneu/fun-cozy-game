@@ -18,6 +18,10 @@ namespace CozyGame.Lobby
 
         public bool IsLeaving => _state == State.Leaving;
         public bool IsArriving => _state == State.Arriving;
+        /// <summary>Current activity (for diagnostics).</summary>
+        public string StateName => _state.ToString();
+        /// <summary>How many times a walk to a spot was blocked and given up (diagnostics).</summary>
+        public int BlockedWalks { get; private set; }
 
         LobbyDirector _dir;
         State _state;
@@ -102,6 +106,19 @@ namespace CozyGame.Lobby
                         Occupant.Steering.Stop();
                         _state = State.Deciding;
                         _timer = 0.5f;
+                        break;
+                    }
+                    if (Occupant.Steering.Arrived && Occupant.Steering.GaveUp
+                        && Vector3.Distance(transform.position, _target.Approach) > 0.7f)
+                    {
+                        // Blocked on the way: don't pop into the seat from across the room. Pick something else.
+                        BlockedWalks++;
+                        _target.CancelReservation(Occupant);
+                        _avoid = _target;
+                        _avoidUntil = Time.time + 12f;
+                        _target = null;
+                        _state = State.Deciding;
+                        _timer = Random.Range(0.3f, 0.8f);
                         break;
                     }
                     if (Occupant.Steering.Arrived)

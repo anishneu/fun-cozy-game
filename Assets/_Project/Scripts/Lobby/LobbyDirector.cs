@@ -106,6 +106,9 @@ namespace CozyGame.Lobby
             Cat = LobbyCat.Spawn(this, _state.catPosition);
             RestoreFriends(Services.Get<SceneLoader>().GetPayload<MatchResult>());
             Ui.Init(this);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (LobbyDiagnostics.Enabled) gameObject.AddComponent<LobbyDiagnostics>().Dir = this;
+#endif
             _arrivalTimer = _state.nextArrivalIn > 0 ? _state.nextArrivalIn : Random.Range(Config.arrivalInterval.x, Config.arrivalInterval.y);
         }
 

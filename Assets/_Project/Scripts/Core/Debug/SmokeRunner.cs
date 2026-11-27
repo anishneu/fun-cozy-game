@@ -50,6 +50,29 @@ namespace CozyGame.Core
 
             yield return Visit(loader, SceneId.Lobby, null, 4f, 6f);
             yield return Shot("2_lobby_sunny");
+            // Soak run ("-cozySoak <seconds>"): leave the lobby running fast for a long time, checked by
+            // LobbyDiagnostics, with a screenshot every 20 seconds, then report and exit.
+            var argv = System.Environment.GetCommandLineArgs();
+            int si = System.Array.IndexOf(argv, "-cozySoak");
+            if (si >= 0)
+            {
+                float secs = si + 1 < argv.Length && float.TryParse(argv[si + 1], out var v) ? v : 120f;
+                Time.timeScale = _timeScale = 6f;
+                float end = Time.realtimeSinceStartup + secs, nextShot = 0f; int n = 0;
+                while (Time.realtimeSinceStartup < end)
+                {
+                    if (Time.realtimeSinceStartup > nextShot) { nextShot = Time.realtimeSinceStartup + 20f; yield return Shot("soak_" + (n++).ToString("00")); }
+                    yield return null;
+                }
+                foreach (var mb in FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
+                    if (mb.GetType().Name == "LobbyDiagnostics") mb.SendMessage("Report", SendMessageOptions.DontRequireReceiver);
+                Debug.Log($"[Smoke] DONE errors={_errors} soak");
+                Time.timeScale = 1f;
+#if UNITY_EDITOR
+                UnityEditor.EditorApplication.Exit(_errors == 0 ? 0 : 1);
+#endif
+                yield break;
+            }
             GameObject.Find("FrontDoor")?.SendMessage("OpenFor", 4f, SendMessageOptions.DontRequireReceiver);
             yield return new WaitForSecondsRealtime(0.8f);
             yield return Shot("2b_lobby_door", 1.2f);   // panned to the front door, door open

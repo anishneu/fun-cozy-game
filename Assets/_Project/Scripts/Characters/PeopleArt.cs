@@ -10,7 +10,7 @@ namespace CozyGame.Characters
     public enum Mouth { Rest, Open }
 
     /// <summary>
-    /// Cozy Central's people, from the sprite sheets in Resources/Art/People: a young man (zip
+    /// Cozy Central's people, from the sprite sheets in Resources/Art/People: a young man in the same anime style (zip
     /// hoodie, tee, jeans, sneakers) and a young woman in anime style (grey hoodie, joggers,
     /// slippers). Each sheet has walking (three-quarter and back views), gestures, sitting,
     /// sipping coffee, napping and knocked-out frames, packed by the sheet tool with a mask that
@@ -390,7 +390,9 @@ namespace CozyGame.Characters
             Frame[] Or(string n, Frame[] fallback) => Has(n) ? L(n) : fallback;
             // Stride, passing, stride, passing (two steps per loop).
             // With a fourth frame the strides alternate (left leg, passing, right leg, passing).
-            Set("walk", Has("walk4") ? L("walk1", "walk2", "walk3", "walk4") : L("walk1", "walk2", "walk3", "walk2"),
+            // Eight frames (from a video of the walk) where the sheet has them; four or three otherwise.
+            Set("walk", Has("walk8") ? L("walk1", "walk2", "walk3", "walk4", "walk5", "walk6", "walk7", "walk8")
+                    : Has("walk4") ? L("walk1", "walk2", "walk3", "walk4") : L("walk1", "walk2", "walk3", "walk2"),
                 L("back_step1", "back_idle", "back_step2", "back_idle"));
             _anims["walk"].FrontSteps = 2;
             // Walking away: one foot lifted, both down, the other foot lifted, both down (two steps).
@@ -399,7 +401,13 @@ namespace CozyGame.Characters
             if (Has("front_idle"))
             {
                 _anims["idle"].SouthFrames = L("front_idle");
-                if (Has("front_step1") && Has("front_step2"))
+                if (Has("front_walk8"))
+                {
+                    // eight frames over two steps (from a video of the walk)
+                    _anims["walk"].SouthFrames = L("front_walk1", "front_walk2", "front_walk3", "front_walk4", "front_walk5", "front_walk6", "front_walk7", "front_walk8");
+                    _anims["walk"].SouthSteps = 2;
+                }
+                else if (Has("front_step1") && Has("front_step2"))
                 {
                     _anims["walk"].SouthFrames = L("front_step1", "front_idle", "front_step2", "front_idle");
                     _anims["walk"].SouthSteps = 2;
