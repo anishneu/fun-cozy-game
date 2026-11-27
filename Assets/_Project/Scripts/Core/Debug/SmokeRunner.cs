@@ -56,6 +56,15 @@ namespace CozyGame.Core
             GameObject.Find("Cat: Toast")?.SendMessage("SmokeClimb", SendMessageOptions.DontRequireReceiver);
             yield return null;
             yield return Shot("2c_cat_climb");
+            foreach (var g in new[] { "Female", "Male" })
+            {
+                foreach (var mb in FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
+                    if (mb.GetType().Name == "LobbyDirector") mb.SendMessage("SmokeNap", g, SendMessageOptions.DontRequireReceiver);
+                yield return null;
+                yield return Shot("2d_lobby_nap_" + g.ToLowerInvariant(), 0f);
+            }
+            foreach (var mb in FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
+                if (mb.GetType().Name == "LobbyDirector") mb.SendMessage("SmokeNapEnd", SendMessageOptions.DontRequireReceiver);
             foreach (var w in new[] { "Rainy", "Snowy", "Windy" })
             {
                 SetWeather(w);

@@ -169,4 +169,18 @@ namespace CozyGame.Lobby
             }
         }
     }
+
+    /// <summary>Shows a pillow only while someone is napping at the spot.</summary>
+    public sealed class NapPillow : MonoBehaviour
+    {
+        public ActivitySpot Spot;
+        SpriteRenderer _sr;
+
+        void Awake() => _sr = GetComponent<SpriteRenderer>();
+
+        void LateUpdate()
+        {
+            if (_sr != null && Spot != null) _sr.enabled = Spot.Occupant != null;
+        }
+    }
 }

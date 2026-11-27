@@ -24,6 +24,30 @@ namespace CozyGame.Lobby
         public RoomOccupant Player { get; private set; }
         public PlayerLobbyController PlayerController { get; private set; }
         public readonly List<NpcFriendBrain> Friends = new();
+
+        /// <summary>Dev / smoke test: lay the first friend down on the sofa for a nap.</summary>
+        void SmokeNap(string gender)
+        {
+            var f = Friends.FirstOrDefault(b => !b.IsLeaving && CharacterOptions.GenderOf(b.Occupant.Visual.Appearance).ToString() == gender)
+                 ?? Friends.FirstOrDefault(b => !b.IsLeaving);
+            if (f == null || Room == null || Room.NapSpot == null) return;
+            foreach (var other in Friends)
+                if (other != f && other.Occupant.Spot != null && (other.Occupant.Spot == Room.NapSpot || Room.NapSpot.NapSeats.Contains(other.Occupant.Spot)))
+                    other.Occupant.Vacate();
+            // the shot shows just the napper on the sofa (gender switched if no friend of it is here)
+            if (CharacterOptions.GenderOf(f.Occupant.Visual.Appearance).ToString() != gender)
+            {
+                var look = f.Occupant.Visual.Appearance.Clone(); look.gender = gender; f.Occupant.Visual.Apply(look);
+            }
+            foreach (var other in Friends) other.Occupant.Visual.SetVisible(other == f);
+            f.Occupant.Occupy(Room.NapSpot);
+        }
+
+        /// <summary>Dev / smoke test: end the nap shots (everyone visible again).</summary>
+        void SmokeNapEnd()
+        {
+            foreach (var b in Friends) { b.Occupant.Visual.SetVisible(true); if (b.Occupant.Spot == Room.NapSpot) b.Occupant.Vacate(); }
+        }
         public WindowWeather Weather { get; private set; }
         public LobbyCat Cat { get; private set; }
         public string PlayerName => Player != null ? Player.DisplayName : "friend";

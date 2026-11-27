@@ -75,8 +75,8 @@ namespace CozyGame.Characters
             int frame = 0;
             switch (pose)
             {
-                // Each character has a favorite way to nap (on the back, or curled up where the sheet has it).
-                case CharacterPose.Sleep: anim = _seed > 5f ? "nap2" : "nap"; break;
+                // Napping on the sofa: lying flat on the back along the seat.
+                case CharacterPose.Sleep: anim = "nap"; break;
                 case CharacterPose.Down: anim = "down"; break;
                 case CharacterPose.Sit: anim = "sit"; frame = (int)(_clock * 0.8f + _seed) % 2; break;
                 case CharacterPose.FloorSit: anim = "floorsit"; frame = (int)(_clock * 0.8f + _seed) % 2; break;

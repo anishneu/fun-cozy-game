@@ -291,6 +291,14 @@ namespace CozyGame.Lobby
             NapSpot.DurationRange = new Vector2(25f, 45f);
             NapSpot.NapSeats.Add(seats[1]);
             NapSpot.NapSeats.Add(seats[2]);
+            // A floor pillow under the napper's head (head at the left end), there only while someone naps.
+            var headPillow = Prop("NapPillow", Load("FloorPillowOrange"), new Vector3(napX - 0.7f, NapSpot.SeatHeight - 0.12f, seatZ + 0.08f), PillowPpm * 1.1f);
+            if (headPillow != null)
+            {
+                var show = headPillow.gameObject.AddComponent<NapPillow>();
+                show.Spot = NapSpot;
+                headPillow.enabled = false;
+            }
             seats[1].NapParent = NapSpot;
             seats[2].NapParent = NapSpot;
 

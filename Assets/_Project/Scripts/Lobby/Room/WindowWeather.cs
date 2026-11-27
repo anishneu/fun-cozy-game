@@ -13,7 +13,7 @@ namespace CozyGame.Lobby
     ///   Rainy: grey overcast sky, heavy dark clouds, misty haze, dense rain, lit city windows,
     ///          ripples in porch puddles, drops on the glass, a dimmer, cooler room.
     ///   Snowy: pale sky, light clouds, big drifting flakes, white rooftops, porch and a snow mound on the sill, frosty glass.
-    ///   Windy: bright sky with racing clouds, swaying trees, leaves flying past (a few blow inside), billowing curtains.
+    ///   Windy: bright sky with racing clouds, swaying trees, leaves and gust lines flying past outside (the window is closed: nothing blows in).
     /// Everything sits behind the back wall and only shows through the window and door openings.
     /// </summary>
     public sealed class WindowWeather : MonoBehaviour
@@ -44,7 +44,7 @@ namespace CozyGame.Lobby
         /// <summary>The view through the window in the room picture (tinted for the time of day and weather).</summary>
         public SpriteRenderer View, DoorView;
         SpriteRenderer _frost;
-        readonly List<Particle> _leaves = new(), _leavesIn = new(), _streaks = new();
+        readonly List<Particle> _leaves = new(), _streaks = new();
         static readonly Color[] LeafColors = { new(0.95f, 0.62f, 0.3f), new(0.86f, 0.4f, 0.3f), new(0.98f, 0.8f, 0.35f), new(0.55f, 0.72f, 0.38f) };
         CozyLookHandle _look;
         SpriteRenderer _sky, _glow, _skyline, _lights, _caps, _trees, _sunDisc, _rays, _patch, _sillSnow, _porch, _porchSnow, _haze;
@@ -161,20 +161,15 @@ namespace CozyGame.Lobby
             _sillSnow = Put(LobbyArt.SnowMound, new Vector3(1.29f, 1.41f, 3.25f), new Vector2(0.62f, 0f), -91, Color.white, name: "SillSnow");
             _frost = Put(LobbyArt.Frost, new Vector3(1.19f, 1.88f, 3.284f), new Vector2(1.02f, 1.12f), -159, new Color(1, 1, 1, 0), name: "Frost");
 
-            // Wind: leaves flying past outside, a few blowing in through the window, curly gust lines.
+            // Wind: leaves and curly gust lines flying past outside (behind the glass).
             for (int i = 0; i < 26; i++)
             {
                 var l = Put(LobbyArt.LeafBit, RandomInBox(), Vector2.one, -300, new Color(1, 1, 1, 0));
                 _leaves.Add(new Particle { T = l.transform, R = l, Speed = R(2.5f, 4.5f), Phase = R(0f, 10f), Size = (float)rnd.Next(0, LeafColors.Length) });
             }
-            for (int i = 0; i < 7; i++)
-            {
-                var l = Put(LobbyArt.LeafBit, new Vector3(1.3f, 1.6f, 3.1f), Vector2.one, 4, new Color(1, 1, 1, 0));
-                _leavesIn.Add(new Particle { T = l.transform, R = l, Speed = R(0.6f, 1.1f), Phase = R(0f, 1f), Size = (float)rnd.Next(0, LeafColors.Length) });
-            }
             for (int i = 0; i < 4; i++)
             {
-                var s = Put(LobbyArt.WindStreak, new Vector3(R(-4f, 4f), R(1.6f, 2.6f), R(0.5f, 2.5f)), Vector2.one, 3, new Color(1, 1, 1, 0));
+                var s = Put(LobbyArt.WindStreak, new Vector3(R(MinX, MaxX), R(0.6f, 2.6f), Z), Vector2.one * 0.7f, -300, new Color(1, 1, 1, 0));
                 _streaks.Add(new Particle { T = s.transform, R = s, Speed = R(1.5f, 2.5f), Phase = R(0f, 10f) });
             }
             for (int i = 0; i < 12; i++)
@@ -210,7 +205,7 @@ namespace CozyGame.Lobby
             _rain = Mathf.MoveTowards(_rain, Current == Weather.Rainy ? 1 : 0, k);
             _snow = Mathf.MoveTowards(_snow, Current == Weather.Snowy ? 1 : 0, k);
             _wind = Mathf.MoveTowards(_wind, Current == Weather.Windy ? 1 : 0, k);
-            foreach (var c in Curtains) if (c != null) c.Wind = _wind;
+            foreach (var c in Curtains) if (c != null) c.Wind = 0f;   // the window is closed: curtains hang still
             _snowPile = Mathf.MoveTowards(_snowPile, Current == Weather.Snowy ? 1f : 0f, dt * (Current == Weather.Snowy ? 0.03f : 0.05f));
 
             // ---- Sky & city ----
@@ -352,24 +347,11 @@ namespace CozyGame.Lobby
                 var c = LeafColors[(int)l.Size];
                 l.R.color = new Color(c.r, c.g, c.b, _wind);
             }
-            // A few leaves blow in through the window, tumble across the room and settle on the floor.
-            foreach (var l in _leavesIn)
-            {
-                float t = (Time.time * 0.12f * l.Speed + l.Phase) % 1f;
-                var start = new Vector3(0.8f + l.Phase * 1.0f, 1.9f, 3.1f);
-                var end = new Vector3(2.5f + l.Phase * 3f, 0.02f, 0.4f + l.Phase * 1.5f);
-                var p = Vector3.Lerp(start, end, Mathf.SmoothStep(0, 1, Mathf.Min(1f, t * 1.4f)));
-                p.y += Mathf.Sin(t * 14f + l.Phase * 6f) * 0.15f * (1f - t);
-                l.T.position = p;
-                l.T.localRotation = Face * Quaternion.Euler(0, 0, t < 0.7f ? t * 900f : 20f);
-                var c = LeafColors[(int)l.Size];
-                l.R.color = new Color(c.r, c.g, c.b, _wind * Mathf.Clamp01((1f - t) * 4f));
-            }
             foreach (var s in _streaks)
             {
                 var p = s.T.position;
                 p.x += s.Speed * dt;
-                if (p.x > 6.5f) p = new Vector3(-6.5f, UnityEngine.Random.Range(1.6f, 2.7f), p.z);
+                if (p.x > MaxX + 0.5f) p = new Vector3(MinX - 0.5f, UnityEngine.Random.Range(0.6f, 2.6f), p.z);
                 s.T.position = p;
                 s.R.color = new Color(1, 1, 1, 0.3f * _wind * (0.5f + 0.5f * Mathf.Sin(Time.time * 1.5f + s.Phase)));
             }
