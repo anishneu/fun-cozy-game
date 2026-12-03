@@ -129,7 +129,7 @@ namespace CozyGame.MiniGames
             holder.GetComponent<LayoutElement>().preferredWidth = 1100;
             var plate = HudKit.Plate(holder, "Plate", r.isLocal ? HudKit.Hot : HudKit.Ink);
             plate.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(1040, 66), new Vector2(0f, 0.5f), new Vector2(index * 9f, 0));
-            var ink = r.isLocal ? HudKit.InkSolid : HudKit.Paper;
+            var ink = r.isLocal ? HudKit.OnHot : HudKit.Paper;
 
             var dia = UiKit.Picture(plate.transform, HudKit.Diamond, r.rank >= 1 && r.rank <= 3 ? MatchSetup.RankColor(r.rank) : HudKit.PaperFaint, "Rank");
             dia.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(58, 58), new Vector2(0.5f, 0.5f), new Vector2(58, 0));
@@ -142,7 +142,7 @@ namespace CozyGame.MiniGames
 
             var name = HudKit.Text(plate.transform, r.isLocal ? r.name + "   YOU" : r.name, 28, TextAnchor.MiddleLeft, ink, !r.isLocal);
             name.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(560, 50), new Vector2(0f, 0.5f), new Vector2(172, 0));
-            var detail = HudKit.Text(plate.transform, r.detail, 24, TextAnchor.MiddleRight, r.isLocal ? HudKit.InkSolid : HudKit.PaperDim, false);
+            var detail = HudKit.Text(plate.transform, r.detail, 24, TextAnchor.MiddleRight, r.isLocal ? HudKit.OnHot : HudKit.PaperDim, false);
             detail.rectTransform.Place(new Vector2(1f, 0.5f), new Vector2(330, 50), new Vector2(1f, 0.5f), new Vector2(-50, 0));
         }
     }

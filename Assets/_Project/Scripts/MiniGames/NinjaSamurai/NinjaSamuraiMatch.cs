@@ -70,6 +70,7 @@ namespace CozyGame.NinjaSamurai
 
         void Awake()
         {
+            HudKit.Current = HudKit.Crown;
             Audio.PlayMusic(MusicTrack.Crown);
             _request = MatchSetup.GetRequest(MiniGame.NinjaSamurai);
             LocalTeam = _request.localTeam == Team.None ? Team.Ninja : _request.localTeam;

@@ -197,6 +197,7 @@ namespace CozyGame.Kart
 
         void Awake()
         {
+            HudKit.Current = HudKit.Racing;
             Audio.PlayMusic(MusicTrack.Racing);
             Config = KartRaceConfig.Instance;
             _request = MatchSetup.GetRequest(MiniGame.Kart);

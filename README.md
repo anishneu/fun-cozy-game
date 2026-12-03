@@ -50,11 +50,11 @@ Bootstrap ──► Character creator (first launch) ──► Lobby (the drawin
                                  Play again ──► straight into a new match
 ```
 
-**The lobby** is a painted living room picture with the window glass cut out, so the weather and the time of day show through. Friends arrive through the front door and pick spots: the sofa, the armchair, the TV cushions, the window or the coffee machine. They chat in white speech bubbles, drink coffee, nap, react to your emotes and head home after a while. A black bubble over whatever is next to you says what **E** does ("Make coffee", "Talk to Kai"). Toast the cat wanders, naps in the sunbeam and follows you after you pet it. The floor lamp turns on at dusk. A Sleepy meter fills while you hang around, and when it's full you nap on the sofa.
+**The lobby** is a painted living room picture with the window glass cut out, so the weather and the time of day show through. Friends arrive through the front door and pick spots: the sofa, the armchair, the TV cushions, the window or the coffee machine. They chat in white speech bubbles, drink coffee, nap, react to your emotes and head home after a while. News from the room (who's at the door, the weather turning) slides into a little feed at the bottom-center. A black bubble over whatever is next to you says what **E** does ("Make coffee", "Talk to Kai"). Toast the cat wanders, naps in the sunbeam and follows you after you pet it. The floor lamp turns on at dusk. A Sleepy meter fills while you hang around, and when it's full you nap on the sofa.
 
 **Alpine Racing** is a 3-lap kart race against AI drivers. It has drifting with mini-turbos, a rocket start, boost pads, slipstreams, item boxes and kart-to-kart takedowns. The HUD has the standings down the left, a rectangular track map in the bottom-right, a round power-up button under the timer (it pops away when you use it) and the speedometer at the bottom center. Past the finish line, every kart brakes to a stop a short way on and stays parked.
 
-**Covet the Crown** is a team round of ninjas vs samurai in a dojo. Ninjas break a glass cage, grab the crown and carry it to a green gate. Samurai hold out until the 2:30 timer ends. Each side has four skills, a three-hit sword combo, a dodge and an ultimate.
+**Covet the Crown** has its own look (crimson on charcoal grey, corner-cut plates) and is a team round of ninjas vs samurai in a dojo. Ninjas break a glass cage, grab the crown and carry it to a green gate. Samurai hold out until the 2:30 timer ends. Each side has four skills, a three-hit sword combo, a dodge and an ultimate.
 
 **Your profile** has a banner, a picture (a photo you upload, or your character's head), an About me, and a costume. **Settings** has five tabs (Account, Controls, Room, Audio, General). Every key can be rebound there.
 
@@ -138,7 +138,7 @@ Every key can be changed in **Settings > Controls**: double-click a key, press t
 | WASD / left stick | Walk (Shift to run) |
 | E | Use whatever is nearby: sit, nap, make coffee, look outside, talk to a friend, pet the cat, lamp, door, TV |
 | 1 / 2 / 3 | Wave / cheer / dance (friends nearby react) |
-| Esc | Menu drawer (Friends, Settings, Exit) |
+| Esc | Menu drawer (Friends, Settings, Exit; the X or clicking the room closes it) |
 
 - If someone is in the seat you want, E asks them to scoot over.
 - The bar at the top shows the weather and time of day, and who's over (click it for who's in the room and what they're doing).

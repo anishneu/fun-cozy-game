@@ -7,24 +7,80 @@ using UnityEngine.UI;
 namespace CozyGame.Core
 {
     /// <summary>
-    /// The mini-games' HUD style: minimal, anime title-card look, shared by every game so they
-    /// match. Flat shapes only (slanted plates, diamonds, thin rings), deep ink and paper white with
-    /// one hot accent (and the team colors in the dojo), bold italic type, a thin accent stripe
-    /// under the important bits, and segmented slanted bars. Everything is drawn in code.
+    /// The mini-games' HUD style: minimal, anime title-card look. Flat shapes only (plates, diamonds,
+    /// thin rings), deep ink and paper white with one hot accent (and the team colors in the dojo),
+    /// bold type, a thin accent stripe under the important bits, and segmented bars. Each game has
+    /// its own <see cref="Theme"/>: Alpine Racing is tangerine on navy with slanted plates and italic
+    /// type; Covet the Crown is crimson on charcoal grey with corner-cut plates and upright type.
+    /// Everything is drawn in code.
     /// </summary>
     public static class HudKit
     {
+        // ---------------- themes ----------------
+
+        /// <summary>A game's HUD look: its palette, its plate shape and its type.</summary>
+        public sealed class Theme
+        {
+            public string Name;
+            /// <summary>The dark plates (alpha 1; <see cref="Ink"/> and <see cref="InkSoft"/> fade it).</summary>
+            public Color Dark;
+            /// <summary>The one accent.</summary>
+            public Color Accent;
+            /// <summary>Highlights: ranks, charges, "ready".</summary>
+            public Color Highlight;
+            /// <summary>Text and icons on an accent plate (primary buttons, your row).</summary>
+            public Color OnAccent = new(0.07f, 0.08f, 0.12f, 1f);
+            /// <summary>Corner-cut "blade tag" plates instead of slanted parallelograms.</summary>
+            public bool Notched;
+            /// <summary>Bold italic (racing) or upright bold (the dojo).</summary>
+            public bool Italic = true;
+            /// <summary>How far the menu's side panel leans, and the angle of the backdrop's lines.</summary>
+            public float Lean = -6f, LineAngle = 14f;
+            /// <summary>How far each menu button steps out from the one above.</summary>
+            public float Step = 12f;
+        }
+
+        /// <summary>Alpine Racing (and the default): tangerine on deep navy, slanted, italic.</summary>
+        public static readonly Theme Racing = new()
+        {
+            Name = "racing",
+            Dark = new Color(0.07f, 0.08f, 0.12f, 1f),
+            Accent = new Color(1f, 0.55f, 0.18f, 1f),
+            Highlight = new Color(1f, 0.82f, 0.3f, 1f),
+        };
+
+        /// <summary>Covet the Crown: crimson on charcoal grey, corner-cut plates, upright type, level lines.</summary>
+        public static readonly Theme Crown = new()
+        {
+            Name = "crown",
+            Dark = new Color(0.12f, 0.12f, 0.14f, 1f),
+            Accent = new Color(0.86f, 0.17f, 0.22f, 1f),
+            Highlight = new Color(1f, 0.92f, 0.7f, 1f),
+            OnAccent = new Color(0.98f, 0.97f, 0.94f, 1f),
+            Notched = true,
+            Italic = false,
+            Lean = 0f,
+            LineAngle = 0f,
+            Step = 0f,
+        };
+
+        /// <summary>The look in use. Each game sets it when its scene starts; the lobby puts the default back.</summary>
+        public static Theme Current = Racing;
+
         // ---------------- palette ----------------
-        public static readonly Color Ink = new(0.07f, 0.08f, 0.12f, 0.88f);
-        public static readonly Color InkSolid = new(0.07f, 0.08f, 0.12f, 1f);
-        public static readonly Color InkSoft = new(0.07f, 0.08f, 0.12f, 0.6f);
+        public static Color Ink => WithAlpha(Current.Dark, 0.88f);
+        public static Color InkSolid => Current.Dark;
+        public static Color InkSoft => WithAlpha(Current.Dark, 0.6f);
+        static Color WithAlpha(Color c, float a) { c.a = a; return c; }
         public static readonly Color Paper = new(0.98f, 0.97f, 0.94f, 1f);
         public static readonly Color PaperDim = new(0.98f, 0.97f, 0.94f, 0.6f);
         public static readonly Color PaperFaint = new(0.98f, 0.97f, 0.94f, 0.14f);
-        /// <summary>The one hot accent (a bright tangerine orange).</summary>
-        public static readonly Color Hot = new(1f, 0.55f, 0.18f, 1f);
+        /// <summary>The one hot accent (the theme's: tangerine for racing, crimson for the dojo).</summary>
+        public static Color Hot => Current.Accent;
+        /// <summary>Text and icons that sit on the accent.</summary>
+        public static Color OnHot => Current.OnAccent;
         /// <summary>Highlights: ranks, charges, "ready".</summary>
-        public static readonly Color Gold = new(1f, 0.82f, 0.3f, 1f);
+        public static Color Gold => Current.Highlight;
         public static readonly Color NinjaBlue = new(0.4f, 0.55f, 1f, 1f);
         public static readonly Color SamuraiRed = new(1f, 0.36f, 0.3f, 1f);
 
@@ -45,13 +101,21 @@ namespace CozyGame.Core
             return p.ToSprite(new Vector2(0.5f, 0.5f), ppu, border);
         });
 
-        /// <summary>A parallelogram leaning right (or left), 9-sliced so it stretches sideways.</summary>
-        public static Sprite Slant(bool left = false) => left
+        /// <summary>The theme's plate: a parallelogram leaning right (or left), 9-sliced so it stretches
+        /// sideways, or in the dojo a "blade tag" with two opposite corners cut off.</summary>
+        public static Sprite Slant(bool left = false) => Current.Notched ? Notch(left) : left
             ? Poly("slantL", 96, 64, new[] { new Vector2(0, 64), new Vector2(78, 64), new Vector2(96, 0), new Vector2(18, 0) }, new Vector4(22, 0, 22, 0))
             : Poly("slantR", 96, 64, new[] { new Vector2(0, 0), new Vector2(78, 0), new Vector2(96, 64), new Vector2(18, 64) }, new Vector4(22, 0, 22, 0));
 
-        /// <summary>The outline of a right-leaning parallelogram.</summary>
-        public static Sprite SlantLine => Poly("slantLine", 96, 64, new[] { new Vector2(2, 2), new Vector2(77, 2), new Vector2(94, 62), new Vector2(19, 62) }, new Vector4(24, 4, 24, 4), 100f, 3f);
+        /// <summary>A rectangle with the top-left and bottom-right corners cut (mirrored: the other two).</summary>
+        public static Sprite Notch(bool mirrored = false) => mirrored
+            ? Poly("notchL", 96, 64, new[] { new Vector2(0, 16), new Vector2(16, 0), new Vector2(96, 0), new Vector2(96, 48), new Vector2(80, 64), new Vector2(0, 64) }, new Vector4(20, 20, 20, 20))
+            : Poly("notchR", 96, 64, new[] { new Vector2(0, 0), new Vector2(80, 0), new Vector2(96, 16), new Vector2(96, 64), new Vector2(16, 64), new Vector2(0, 48) }, new Vector4(20, 20, 20, 20));
+
+        /// <summary>The outline of the theme's plate.</summary>
+        public static Sprite SlantLine => Current.Notched
+            ? Poly("notchLine", 96, 64, new[] { new Vector2(2, 2), new Vector2(79, 2), new Vector2(94, 17), new Vector2(94, 62), new Vector2(17, 62), new Vector2(2, 47) }, new Vector4(22, 22, 22, 22), 100f, 3f)
+            : Poly("slantLine", 96, 64, new[] { new Vector2(2, 2), new Vector2(77, 2), new Vector2(94, 62), new Vector2(19, 62) }, new Vector4(24, 4, 24, 4), 100f, 3f);
 
         public static Sprite Diamond => Poly("diamond", 128, 128, new[] { new Vector2(64, 1), new Vector2(127, 64), new Vector2(64, 127), new Vector2(1, 64) }, Vector4.zero);
         public static Sprite DiamondLine => Poly("diamondLine", 128, 128, new[] { new Vector2(64, 4), new Vector2(124, 64), new Vector2(64, 124), new Vector2(4, 64) }, Vector4.zero, 100f, 4f);
@@ -94,7 +158,7 @@ namespace CozyGame.Core
         public static Text Text(Transform parent, string text, int size, TextAnchor align, Color color, bool shadow = true)
         {
             var t = UiKit.Label(parent, text, size, align, color);
-            t.fontStyle = FontStyle.BoldAndItalic;
+            t.fontStyle = Current.Italic ? FontStyle.BoldAndItalic : FontStyle.Bold;
             t.horizontalOverflow = HorizontalWrapMode.Overflow;
             if (shadow)
             {
@@ -151,7 +215,7 @@ namespace CozyGame.Core
             if (onClick != null) btn.onClick.AddListener(() => onClick());
             var row = UiKit.HStack(plate.transform, "Content", 12, 0, TextAnchor.MiddleCenter);
             row.GetComponent<RectTransform>().Stretch(4);
-            var ink = primary ? InkSolid : Paper;
+            var ink = primary ? OnHot : Paper;
             if (icon != IconKind.None) UiKit.Icon(row.transform, icon, size, ink);
             var t = Text(row.transform, text.ToUpperInvariant(), size, TextAnchor.MiddleCenter, ink, false);
             plate.gameObject.AddComponent<Mask>().showMaskGraphic = true;
@@ -165,7 +229,7 @@ namespace CozyGame.Core
             fx.Shine = shine;
             fx.Content = row.GetComponent<RectTransform>();
             fx.Normal = primary ? Hot : InkSolid;
-            fx.Hover = primary ? new Color(1f, 0.7f, 0.38f) : new Color(0.16f, 0.18f, 0.26f);
+            fx.Hover = primary ? Color.Lerp(Hot, Color.white, 0.3f) : Color.Lerp(InkSolid, new Color(0.4f, 0.44f, 0.6f), 0.25f);
             return btn;
         }
 
@@ -301,7 +365,7 @@ namespace CozyGame.Core
                 line.rectTransform.anchorMin = line.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
                 line.rectTransform.sizeDelta = new Vector2(2600f, i == 1 ? 10f : 3f + i * 2f);
                 line.rectTransform.anchoredPosition = new Vector2(0f, 300f - i * 150f);
-                line.rectTransform.localRotation = Quaternion.Euler(0, 0, 14f);
+                line.rectTransform.localRotation = Quaternion.Euler(0, 0, Current.LineAngle);
             }
             return dim;
         }

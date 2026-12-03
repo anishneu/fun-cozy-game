@@ -11,7 +11,8 @@ namespace CozyGame.MiniGames
     /// A game's own menu, shown in the game's scene before the match (the TV in the lobby just
     /// starts the game). Over the live scene: the logo, Start game, the game's extras (Alpine
     /// Racing: Customize kart), Settings &amp; audio, Back to lobby and Exit game, and who's
-    /// playing. Pages (settings, the garage, choosing a side) replace the main page, with Back.
+    /// playing. The look follows the game's
+    /// <see cref="HudKit.Theme"/>. Pages (settings, the garage, choosing a side) replace the main page, with Back.
     /// The game calls <see cref="Create"/> in Awake, adds its extras, and starts on OnStart.
     /// </summary>
     public sealed class GameMenu : MonoBehaviour
@@ -40,6 +41,7 @@ namespace CozyGame.MiniGames
             var m = go.AddComponent<GameMenu>();
             m.Game = game;
             m.Request = request;
+            HudKit.Current = game == MiniGame.NinjaSamurai ? HudKit.Crown : HudKit.Racing;
             m.OnStart = onStart;
             m._canvas = UiKit.CreateCanvas("GameMenuUI", 80, go.transform);
             GameInput.GameplayBlockers++;
@@ -100,12 +102,12 @@ namespace CozyGame.MiniGames
             var side = UiKit.Picture(page, SpriteKit.Square, new Color(HudKit.Ink.r, HudKit.Ink.g, HudKit.Ink.b, 0.8f), "Side");
             side.preserveAspect = false;
             side.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(1000, 1500), new Vector2(1f, 0.5f), new Vector2(800, 0));
-            side.rectTransform.localRotation = Quaternion.Euler(0, 0, -6f);
+            side.rectTransform.localRotation = Quaternion.Euler(0, 0, HudKit.Current.Lean);
             var edge = UiKit.Picture(page, SpriteKit.Square, HudKit.Hot, "SideEdge");
             edge.preserveAspect = false;
             edge.raycastTarget = false;
             edge.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(8, 1500), new Vector2(1f, 0.5f), new Vector2(814, 0));
-            edge.rectTransform.localRotation = Quaternion.Euler(0, 0, -6f);
+            edge.rectTransform.localRotation = Quaternion.Euler(0, 0, HudKit.Current.Lean);
 
             // the logo and the tagline
             var logoBox = UiKit.Rect("LogoBox", page);
@@ -133,7 +135,7 @@ namespace CozyGame.MiniGames
                 var (text, icon, onClick, primary) = buttons[i];
                 var b = HudKit.Button(page, text, onClick, primary, icon, primary ? 30 : 25);
                 b.GetComponent<RectTransform>().Place(new Vector2(0f, 1f), new Vector2(primary ? 470 : 430, primary ? 80 : 64), new Vector2(0f, 1f),
-                    new Vector2(70 + i * 12, -452 - (i == 0 ? 0 : 96 + (i - 1) * 76)));
+                    new Vector2(70 + i * HudKit.Current.Step, -452 - (i == 0 ? 0 : 96 + (i - 1) * 76)));
             }
 
             BuildPlayers(page);
@@ -239,15 +241,22 @@ namespace CozyGame.MiniGames
             Services.Get<SceneLoader>().Load(SceneId.Lobby, Request?.lastResult, "Heading home...");
         }
 
+        /// <summary>"Exit game?" as a dialog in the middle of the screen (Stay, or Esc, goes back).</summary>
         void ConfirmExit()
         {
-            var content = ShowPage("Exit game?", null, ShowMain);
-            var card = Card(content, "Exit");
-            card.rectTransform.Place(new Vector2(0f, 1f), new Vector2(760, 230), new Vector2(0f, 1f), new Vector2(10, 0));
-            var t = UiKit.Label(card.transform, "Your room, your friends and the cat will be here when you come back.", 22, TextAnchor.UpperLeft, HudKit.Paper);
-            t.rectTransform.Place(new Vector2(0f, 1f), new Vector2(680, 70), new Vector2(0f, 1f), new Vector2(40, -30));
+            var page = NewPage(ShowMain);
+            HudKit.Backdrop(page, HudKit.Hot);
+            var card = Card(page, "Exit");
+            card.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(760, 250), new Vector2(0.5f, 0.5f), new Vector2(0, -30));
+            var plate = HudKit.Plate(page, "Title", HudKit.InkSolid);
+            plate.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(460, 88), new Vector2(0.5f, 0.5f), new Vector2(0, 140));
+            HudKit.Stripe(plate.rectTransform, HudKit.Hot, 8f, new Vector2(-12f, -8f));
+            var tt = HudKit.Text(plate.transform, "EXIT GAME?", 46, TextAnchor.MiddleCenter, HudKit.Paper);
+            tt.rectTransform.Stretch();
+            var t = UiKit.Label(card.transform, "Your room, your friends and the cat will be here when you come back.", 22, TextAnchor.MiddleCenter, HudKit.Paper);
+            t.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(680, 70), new Vector2(0.5f, 1f), new Vector2(0, -44));
             var stay = HudKit.Button(card.transform, "Stay", ShowMain, false, IconKind.Home, 24);
-            stay.GetComponent<RectTransform>().Place(new Vector2(0f, 0f), new Vector2(260, 64), new Vector2(0f, 0f), new Vector2(40, 34));
+            stay.GetComponent<RectTransform>().Place(new Vector2(0.5f, 0f), new Vector2(270, 64), new Vector2(1f, 0f), new Vector2(-12, 36));
             var exit = HudKit.Button(card.transform, "Exit game", () =>
             {
 #if UNITY_EDITOR
@@ -256,7 +265,7 @@ namespace CozyGame.MiniGames
                 Application.Quit();
 #endif
             }, true, IconKind.Door, 24);
-            exit.GetComponent<RectTransform>().Place(new Vector2(0f, 0f), new Vector2(300, 64), new Vector2(0f, 0f), new Vector2(330, 34));
+            exit.GetComponent<RectTransform>().Place(new Vector2(0.5f, 0f), new Vector2(290, 64), new Vector2(0f, 0f), new Vector2(12, 36));
         }
 
         // ---------------- a camera that slowly circles the scene behind the menu ----------------
