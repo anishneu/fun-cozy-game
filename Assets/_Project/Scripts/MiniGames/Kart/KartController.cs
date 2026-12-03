@@ -73,6 +73,16 @@ namespace CozyGame.Kart
         public bool Shielded => Time.time < _shieldUntil;
         /// <summary>An item box was hit: the item is still being picked (the roulette).</summary>
         public bool ItemRolling => _pendingItem != null;
+
+        /// <summary>Fire the held item (the item key, or a click on it in the HUD). False if there's nothing to use right now.</summary>
+        public bool TryUseItem()
+        {
+            if (HeldItem == null || Race == null || !Race.Racing || Finished || Time.time <= _spinUntil) return false;
+            var item = HeldItem;
+            HeldItem = null;
+            item.Use(this);
+            return true;
+        }
         public float ItemRollLeft => Mathf.Max(0f, _itemReadyAt - Time.time);
 
         float _driftCharge, _shieldUntil, _itemReadyAt, _nextDriftSpark;
@@ -149,6 +159,9 @@ namespace CozyGame.Kart
             if (!IsLocal)
                 WorldUI.Instance.Add(transform, Vector3.up * 1.7f, Driver.displayName, 17, slanted: true);
         }
+
+        /// <summary>Smoke test hook (sent by name): a random item, as if from an item box.</summary>
+        void SmokeGiveItem() => GiveItem(KartItemSet.Instance.RandomItem());
 
         /// <summary>An item box: the item arrives after a short roulette.</summary>
         public void GiveItem(KartItem item)
@@ -342,12 +355,7 @@ namespace CozyGame.Kart
                 if (!Shielded) _bubble.SetActive(false);
                 else _bubble.transform.localScale = new Vector3(2.6f, 1.9f, 3.2f) * (1f + 0.04f * Mathf.Sin(Time.time * 6f));
             }
-            if (Input != null && Input.UseItem && HeldItem != null && Race.Racing && Time.time > _spinUntil)
-            {
-                var item = HeldItem;
-                HeldItem = null;
-                item.Use(this);
-            }
+            if (Input != null && Input.UseItem) TryUseItem();
 
             UpdateProgress();
 

@@ -24,7 +24,8 @@ namespace CozyGame.Lobby
         readonly List<(NpcFriendBrain friend, Text doing)> _dropRows = new();
 
         // ---- interact bubble ----
-        RectTransform _bubbleLayer, _bubble;
+        RectTransform _bubbleLayer, _bubble, _bubbleTail;
+        CanvasGroup _bubbleGroup;
         Text _bubbleText;
         object _bubbleTarget;
         string _bubbleShown;
@@ -293,42 +294,58 @@ namespace CozyGame.Lobby
 
         // ---------------- interact bubble ----------------
 
+        // plain black and white: a near-solid black pill, crisp white text, a small pointer
+        static readonly Color BubbleInk = new(0.04f, 0.04f, 0.05f, 0.9f);
+        const float BubbleTailH = 10f;
+        static Sprite _bubblePointer;
+        /// <summary>A small, even, downward triangle that fills its top row completely (so it joins the pill without a seam).</summary>
+        static Sprite BubblePointer
+        {
+            get
+            {
+                if (_bubblePointer != null) return _bubblePointer;
+                var p = new Painter(20, 12);
+                p.Polygon(Color.white, new Vector2(-2, 14), new Vector2(22, 14), new Vector2(10, 0));
+                return _bubblePointer = p.ToSprite(new Vector2(0.5f, 1f), 100f);
+            }
+        }
+
         void BuildBubble()
         {
             _bubbleLayer = UiKit.Rect("Interact", _canvas.transform);
             _bubbleLayer.Stretch();
             _bubbleLayer.SetSiblingIndex(1);   // just over the player card, under everything else
 
-            // a see-through dark card with white text and a little tail pointing down at the thing
-            var glass = new Color(0f, 0f, 0f, 0.62f);
-            var bg = UiKit.Picture(_bubbleLayer, SpriteKit.Rounded(16), glass, "Bubble");
+            var bg = UiKit.Picture(_bubbleLayer, SpriteKit.Rounded(20), BubbleInk, "Bubble");
             bg.type = Image.Type.Sliced;
             bg.preserveAspect = false;
             bg.raycastTarget = false;
             _bubble = bg.rectTransform;
             _bubble.pivot = new Vector2(0.5f, 0f);
+            _bubbleGroup = bg.gameObject.AddComponent<CanvasGroup>();
+            _bubbleGroup.blocksRaycasts = false;
             var row = bg.gameObject.AddComponent<HorizontalLayoutGroup>();
-            row.padding = new RectOffset(18, 18, 9, 11);
+            row.padding = new RectOffset(20, 20, 8, 9);
             row.childAlignment = TextAnchor.MiddleCenter;
             row.childControlWidth = row.childControlHeight = true;
             row.childForceExpandWidth = row.childForceExpandHeight = false;
             var fit = bg.gameObject.AddComponent<ContentSizeFitter>();
             fit.horizontalFit = fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            _bubbleText = UiKit.Label(_bubble, "", 22, TextAnchor.MiddleCenter, Color.white);
+            _bubbleText = UiKit.Label(_bubble, "", 20, TextAnchor.MiddleCenter, Color.white);
             _bubbleText.fontStyle = FontStyle.Bold;
             _bubbleText.horizontalOverflow = HorizontalWrapMode.Overflow;
 
-            // the tail sits just under the card (no overlap, so the see-through dark stays even)
-            var tail = UiKit.Picture(_bubble, WorldUI.BubbleTail, glass, "Tail");
+            // the pointer tucks 1px up into the pill, so there's no seam between them
+            var tail = UiKit.Picture(_bubble, BubblePointer, BubbleInk, "Pointer");
             tail.preserveAspect = false;
             tail.raycastTarget = false;
             tail.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            var tr = tail.rectTransform;
-            tr.anchorMin = tr.anchorMax = new Vector2(0.5f, 0f);
-            tr.pivot = new Vector2(0.5f, 1f);
-            tr.sizeDelta = new Vector2(22, 13);
-            tr.anchoredPosition = Vector2.zero;
+            _bubbleTail = tail.rectTransform;
+            _bubbleTail.anchorMin = _bubbleTail.anchorMax = new Vector2(0.5f, 0f);
+            _bubbleTail.pivot = new Vector2(0.5f, 1f);
+            _bubbleTail.sizeDelta = new Vector2(20, BubbleTailH + 1f);
+            _bubbleTail.anchoredPosition = new Vector2(0f, 1f);
             _bubbleLayer.gameObject.SetActive(false);
         }
 
@@ -361,31 +378,62 @@ namespace CozyGame.Lobby
             }
             _bubbleLayer.gameObject.SetActive(true);
 
-            // the top-middle of the thing on screen (from the camera's viewport, so any resolution works)
+            // where the thing is on screen (from the camera's viewport, so any resolution works)
             var layer = _bubbleLayer.rect;
-            float top = float.MinValue, minX = float.MaxValue, maxX = float.MinValue;
+            var thing = ScreenBox(cam, b, layer);
+            LayoutRebuilder.ForceRebuildLayoutImmediate(_bubble);
+            var size = _bubble.rect.size;
+            const float topBar = 110f, margin = 16f, tailRoom = 22f;
+            float tipX = thing.center.x;
+            var at = new Vector2(tipX, thing.yMax + (tagged ? 42f : 8f) + BubbleTailH);   // the pill's bottom-middle
+            at.y = Mathf.Min(at.y, layer.yMax - topBar - size.y);
+
+            // don't sit on your own head: slide sideways off you (the pointer still points at the thing)
+            if (!ReferenceEquals(target, _dir.Player) && _dir.Player != null && _dir.Player.Visual != null && _dir.Player.Visual.FrameRenderer != null)
+            {
+                // the sprite frame has empty margins: take your body as a narrow column over your feet
+                var frame = ScreenBox(cam, _dir.Player.Visual.FrameRenderer.bounds, layer);
+                var feet = cam.WorldToViewportPoint(_dir.Player.transform.position);
+                float bodyX = (feet.x - 0.5f) * layer.width, half = frame.width * 0.32f;   // the drawn body is about the middle 2/3 of the frame
+                var you = Rect.MinMaxRect(bodyX - half, frame.yMin, bodyX + half, frame.yMax);
+                var box = new Rect(at.x - size.x * 0.5f, at.y - BubbleTailH, size.x, size.y + BubbleTailH);
+                if (box.Overlaps(you))
+                {
+                    float shift = tipX <= bodyX ? you.xMin - 10f - box.xMax : you.xMax + 10f - box.xMin;
+                    float most = size.x * 0.5f - tailRoom;
+                    at.x += Mathf.Clamp(shift, -most, most);
+                    // still on you (a long label, or the thing right at your feet): go up over your head
+                    box.x = at.x - size.x * 0.5f;
+                    if (box.Overlaps(you)) at.y = Mathf.Min(you.yMax + 10f + BubbleTailH, layer.yMax - topBar - size.y);
+                }
+            }
+            at.x = Mathf.Clamp(at.x, layer.xMin + margin + size.x * 0.5f, layer.xMax - margin - size.x * 0.5f);
+
+            // fades and rises in a touch when it appears or changes; no bobbing (keeps the text crisp)
+            float k = Mathf.Clamp01((Time.unscaledTime - _bubbleSince) / 0.16f);
+            _bubbleGroup.alpha = k;
+            // placed by fractions of the screen, so it stays put if the screen size changes
+            at = new Vector2(Mathf.Round(at.x), Mathf.Round(at.y - 6f * (1f - k)));
+            _bubble.anchorMin = _bubble.anchorMax = new Vector2(at.x / layer.width + 0.5f, at.y / layer.height + 0.5f);
+            _bubble.anchoredPosition = Vector2.zero;
+            _bubble.localScale = Vector3.one;
+            float tailX = Mathf.Clamp(tipX - at.x, -(size.x * 0.5f - tailRoom), size.x * 0.5f - tailRoom);
+            _bubbleTail.anchoredPosition = new Vector2(Mathf.Round(tailX), 1f);
+            return true;
+        }
+
+        /// <summary>A world box's outline on screen, in the HUD layer's units (origin at the center).</summary>
+        static Rect ScreenBox(Camera cam, Bounds b, Rect layer)
+        {
+            float minX = float.MaxValue, maxX = float.MinValue, minY = float.MaxValue, maxY = float.MinValue;
             for (int i = 0; i < 8; i++)
             {
                 var v = cam.WorldToViewportPoint(b.center + Vector3.Scale(b.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1)));
-                top = Mathf.Max(top, (v.y - 0.5f) * layer.height);
-                minX = Mathf.Min(minX, (v.x - 0.5f) * layer.width);
-                maxX = Mathf.Max(maxX, (v.x - 0.5f) * layer.width);
+                float x = (v.x - 0.5f) * layer.width, y = (v.y - 0.5f) * layer.height;
+                minX = Mathf.Min(minX, x); maxX = Mathf.Max(maxX, x);
+                minY = Mathf.Min(minY, y); maxY = Mathf.Max(maxY, y);
             }
-            LayoutRebuilder.ForceRebuildLayoutImmediate(_bubble);
-            var size = _bubble.rect.size;
-            const float tailH = 13f, topBar = 110f, margin = 16f;
-            float t = Time.unscaledTime;
-            var at = new Vector2((minX + maxX) * 0.5f, top + (tagged ? 42f : 8f) + tailH);
-            at.x = Mathf.Clamp(at.x, layer.xMin + margin + size.x * 0.5f, layer.xMax - margin - size.x * 0.5f);
-            at.y = Mathf.Min(at.y, layer.yMax - topBar - size.y);
-            at.y += 3f * Mathf.Sin(t * 2.6f);
-            _bubble.anchorMin = _bubble.anchorMax = new Vector2(at.x / layer.width + 0.5f, at.y / layer.height + 0.5f);
-            _bubble.anchoredPosition = Vector2.zero;
-            // pops in (a little overshoot) when it appears or changes
-            float k = Mathf.Clamp01((t - _bubbleSince) / 0.22f);
-            float pop = k < 1f ? 1f + 0.12f * Mathf.Sin(k * Mathf.PI) - 0.25f * (1f - k) * (1f - k) : 1f;
-            _bubble.localScale = Vector3.one * pop;
-            return true;
+            return Rect.MinMaxRect(minX, minY, maxX, maxY);
         }
     }
 }

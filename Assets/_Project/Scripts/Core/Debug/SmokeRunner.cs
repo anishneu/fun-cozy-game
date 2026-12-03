@@ -208,6 +208,11 @@ namespace CozyGame.Core
             yield return Shot("4a_kart_grid");
             yield return new WaitForSecondsRealtime(4f);
             yield return Shot("4_kart");
+            // an item: the slot pops in under the timer while the roulette spins
+            foreach (var mb in Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
+                if (mb.GetType().Name == "KartController" && Equals(mb.GetType().GetField("IsLocal")?.GetValue(mb), true)) mb.SendMessage("SmokeGiveItem");
+            yield return new WaitForSecondsRealtime(0.15f);
+            yield return Shot("4i_kart_item");
             yield return WaitFor(() => _results > before, 150f);
             yield return new WaitForSecondsRealtime(0.5f);
             yield return Shot("5_kart_results");

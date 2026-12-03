@@ -48,11 +48,61 @@ namespace CozyGame.Kart
         readonly List<(RectTransform rt, Image img, float angle, float phase)> _lineBits = new();
         float _firstThrottleAt = -1f, _goTime = -1f, _placeDeltaAt = -10f, _lapStart, _bestLap = -1f, _lastLap = -1f, _wrongFor, _rollTick, _itemLandedAt = -10f;
         int _lastPlace = -1, _lapsSeen, _rollIndex;
-        bool _hadItem;
+        bool _hadItem, _itemShowing;
+        RectTransform _itemBox;
+        CanvasGroup _itemGroup;
+        Image _itemGlow;
+        float _itemShowAt = -10f, _itemHideAt = -10f;
+        static readonly Vector2 ItemHome = new(-94f, -156f);   // under the timer, against the right edge of the screen
         static readonly IconKind[] RollIcons = { IconKind.Bolt, IconKind.Shell, IconKind.Drop, IconKind.Shield };
         float _mapScale, _shake;
         Vector2 _mapCenter;
-        readonly List<(KartController kart, RectTransform dot, Text num, Image ring, Image crown)> _dots = new();
+        readonly List<(KartController kart, RectTransform dot, Text num, Image ring, Image crown, Image halo)> _dots = new();
+        readonly List<(KartController kart, RectTransform row, Image dia, Text num, Text detail)> _standings = new();
+        const float StandRowH = 46f, StandGap = 6f, StandTop = 30f;
+
+        /// <summary>
+        /// The item slot under the timer: pops in when the roulette starts, stays while you hold the
+        /// item, and when you fire it, it zooms up and fades away.
+        /// </summary>
+        void UpdateItemShow(bool has)
+        {
+            bool show = (has || _player.ItemRolling) && !_player.Finished;
+            float t = Time.time;
+            if (show && !_itemShowing)
+            {
+                _itemShowing = true;
+                _itemShowAt = t;
+                _itemBox.gameObject.SetActive(true);
+            }
+            else if (!show && _itemShowing)
+            {
+                _itemShowing = false;
+                _itemHideAt = t;
+            }
+            _itemGroup.interactable = _itemGroup.blocksRaycasts = _itemShowing && has;
+            if (_itemShowing)
+            {
+                float k = Mathf.Clamp01((t - _itemShowAt) / 0.28f);
+                float u = k - 1f;
+                _itemBox.localScale = Vector3.one * (1f + 2.7f * u * u * u + 1.7f * u * u);   // ease out with a little overshoot
+                _itemGroup.alpha = Mathf.Clamp01(k * 3f);
+                _itemBox.anchoredPosition = ItemHome;
+                // the glow breathes while it's ready to use
+                var g = _itemGlow.color;
+                g.a = has ? 0.32f + 0.18f * Mathf.Sin(t * 5f) : 0.15f;
+                _itemGlow.color = g;
+                _itemGlow.rectTransform.localScale = Vector3.one * (has ? 1f + 0.06f * Mathf.Sin(t * 5f) : 0.9f);
+            }
+            else if (_itemBox.gameObject.activeSelf)
+            {
+                float k = Mathf.Clamp01((t - _itemHideAt) / 0.35f);
+                _itemBox.localScale = Vector3.one * (1f + 0.8f * k);
+                _itemGroup.alpha = 1f - k * k;
+                _itemBox.anchoredPosition = ItemHome + new Vector2(0f, 46f * k);
+                if (k >= 1f) _itemBox.gameObject.SetActive(false);
+            }
+        }
 
         void UpdateRaceHud()
         {
@@ -85,7 +135,8 @@ namespace CozyGame.Kart
             if (has && !_hadItem) { _itemLandedAt = Time.time; Audio.Play(Sfx.ItemReady); }
             _hadItem = has;
             float land = Mathf.Clamp01((Time.time - _itemLandedAt) / 0.3f);
-            if (land < 1f) _item.Root.localScale = Vector3.one * (1f + 0.25f * Mathf.Sin(land * Mathf.PI));
+            _item.Root.localScale = Vector3.one * (land < 1f ? 1f + 0.25f * Mathf.Sin(land * Mathf.PI) : has ? 1f + 0.03f * Mathf.Sin(Time.time * 6f) : 1f);
+            UpdateItemShow(has);
 
             // place changes: "+1" in gold when you pass someone, "-1" in red when passed
             int place = PositionOf(_player);
@@ -321,18 +372,48 @@ namespace CozyGame.Kart
                 _lineBits.Add((img.rectTransform, img, ang, Random.value));
             }
 
-            // Map (left): the track from above, every racer a dot with their place in it.
+            // Standings (left): everyone in race order. Map (bottom-right): the track from above.
+            BuildStandings(canvas.transform);
             BuildMinimap(canvas.transform);
 
             _draftText = HudKit.Text(canvas.transform, "SLIPSTREAM", 24, TextAnchor.MiddleCenter, HudKit.Paper);
             _draftText.rectTransform.Place(new Vector2(0.5f, 0f), new Vector2(300, 34), new Vector2(0.5f, 0f), new Vector2(0, 126));
             _draftText.gameObject.SetActive(false);
 
-            // Item (bottom-right): a big diamond slot.
-            _item = HudKit.SkillSlot(canvas.transform, SpriteKit.Icon(IconKind.Star), GameInput.KeyName(GameInput.UseItem), null, 0, HudKit.Hot, 150f);
-            _item.Root.Place(new Vector2(1, 0), _item.Root.sizeDelta, new Vector2(1, 0), new Vector2(-40, 70));
-            _itemName = HudKit.Text(canvas.transform, "", 20, TextAnchor.MiddleCenter, HudKit.PaperDim);
-            _itemName.rectTransform.Place(new Vector2(1, 0), new Vector2(240, 26), new Vector2(0.5f, 0f), new Vector2(-135, 34));
+            // Item (under the timer, against the right edge): only there while you have one (or the
+            // roulette is spinning). Click it or press the item key to fire it, and it zooms off and fades.
+            _itemBox = UiKit.Rect("ItemShow", canvas.transform);
+            _itemBox.Place(new Vector2(1, 1), new Vector2(120, 160), new Vector2(0.5f, 1f), ItemHome);
+            _itemGroup = _itemBox.gameObject.AddComponent<CanvasGroup>();
+            // a round power-up button: a soft glow, a dark disc with a gold rim, the item in the middle
+            _itemGlow = UiKit.Picture(_itemBox, SpriteKit.SoftCircle, new Color(HudKit.Gold.r, HudKit.Gold.g, HudKit.Gold.b, 0.4f), "Glow");
+            _itemGlow.raycastTarget = false;
+            _itemGlow.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(176, 176), new Vector2(0.5f, 0.5f), new Vector2(0, -58));
+            var disc = UiKit.Picture(_itemBox, SpriteKit.Circle, new Color(0.08f, 0.09f, 0.12f, 0.95f), "Disc");
+            disc.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(104, 104), new Vector2(0.5f, 0.5f), new Vector2(0, -58));
+            disc.raycastTarget = true;
+            var rim = UiKit.Picture(disc.transform, HudKit.ThinRing, HudKit.Gold, "Rim");
+            rim.raycastTarget = false;
+            rim.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(116, 116));
+            var inner = UiKit.Picture(disc.transform, HudKit.ThinRing, HudKit.PaperFaint, "Inner");
+            inner.raycastTarget = false;
+            inner.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(88, 88));
+            var icon = UiKit.Picture(disc.transform, SpriteKit.Icon(IconKind.Star), HudKit.Paper, "Icon");
+            icon.raycastTarget = false;
+            icon.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(52, 52));
+            _item = new HudKit.Slot { Root = disc.rectTransform, Fill = disc, Line = rim, Icon = icon };
+            var use = disc.gameObject.AddComponent<Button>();
+            use.transition = Selectable.Transition.None;
+            use.onClick.AddListener(() => { if (_player != null) _player.TryUseItem(); });
+            // the name on a small dark tag, so it reads against the sky
+            var tag = UiKit.Picture(_itemBox, SpriteKit.Rounded(12), HudKit.Ink, "NameTag");
+            tag.type = Image.Type.Sliced;
+            tag.preserveAspect = false;
+            tag.raycastTarget = false;
+            tag.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(116, 28), new Vector2(0.5f, 1f), new Vector2(0, -120));
+            _itemName = HudKit.Text(tag.transform, "", 17, TextAnchor.MiddleCenter, HudKit.Paper, false);
+            _itemName.rectTransform.Stretch();
+            _itemBox.gameObject.SetActive(false);
 
             // Speed (bottom-center): segments, a number and a small label.
             var speed = UiKit.Rect("Speed", canvas.transform);
@@ -343,71 +424,139 @@ namespace CozyGame.Kart
             _speedText.rectTransform.Place(new Vector2(1f, 0f), new Vector2(160, 60), new Vector2(1f, 0f), new Vector2(0, -4));
             var unit = HudKit.Text(speed, "KM/H", 16, TextAnchor.LowerLeft, HudKit.PaperDim);
             unit.rectTransform.Place(new Vector2(0f, 0f), new Vector2(160, 26), new Vector2(0f, 0f), new Vector2(8, 34));
-
-            // Controls (bottom-left).
-            var hints = UiKit.HStack(canvas.transform, "Hints", 18, 0, TextAnchor.MiddleLeft);
-            hints.childForceExpandWidth = false;
-            hints.GetComponent<RectTransform>().Place(new Vector2(0, 0), new Vector2(700, 32), new Vector2(0, 0), new Vector2(34, 30));
-            HudKit.Hint(hints.transform, GameInput.KeyName(GameInput.Move, 1) + "/" + GameInput.KeyName(GameInput.Move, 2), "drive");
-            HudKit.Hint(hints.transform, GameInput.KeyName(GameInput.Move, 3) + "/" + GameInput.KeyName(GameInput.Move, 4), "steer");
-            HudKit.Hint(hints.transform, GameInput.KeyName(GameInput.Sprint), "drift");
-            HudKit.Hint(hints.transform, GameInput.KeyName(GameInput.UseItem), "item");
-            HudKit.Hint(hints.transform, "Esc", "menu");
-            hints.gameObject.SetActive(GameSettings.ControlHints);
         }
 
-        /// <summary>The map: the track drawn from above on an ink plate, a dot per racer.</summary>
+        const float MapW = 360f, MapH = 256f, MapRight = 30f, MapBottom = 30f;
+
+        /// <summary>
+        /// The standings: a row per racer (place, face, name; your row in orange and sticking out a
+        /// little; a finish time once they're over the line). Rows slide up and down as places change.
+        /// </summary>
+        void BuildStandings(Transform canvas)
+        {
+            const float w = 300f;
+            var root = UiKit.Rect("Standings", canvas);
+            root.Place(new Vector2(0, 0.5f), new Vector2(w, StandTop + Karts.Count * (StandRowH + StandGap)), new Vector2(0, 0.5f), new Vector2(30, -20));
+            var title = HudKit.Text(root, "STANDINGS", 16, TextAnchor.UpperLeft, HudKit.PaperDim);
+            title.rectTransform.Place(new Vector2(0, 1), new Vector2(200, 22), new Vector2(0, 1), new Vector2(18, 0));
+            foreach (var k in Karts)
+            {
+                bool me = k == _player;
+                var plate = HudKit.Plate(root, "Row " + k.Driver.displayName, me ? HudKit.Hot : HudKit.Ink);
+                var rt = plate.rectTransform;
+                rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0f, 1f);
+                rt.sizeDelta = new Vector2(w - 14f, StandRowH);
+                rt.anchoredPosition = StandingSpot(k);
+
+                var dia = UiKit.Picture(plate.transform, HudKit.Diamond, HudKit.PaperFaint, "Rank");
+                dia.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(40, 40), new Vector2(0.5f, 0.5f), new Vector2(32, 0));
+                var num = HudKit.Text(dia.transform, "", 19, TextAnchor.MiddleCenter, HudKit.Paper, false);
+                num.rectTransform.Stretch();
+
+                // the face, ringed in their kart's paint (the same color as their dot on the map)
+                var paint = k.Driver.appearance != null ? k.Driver.appearance.topColor : HudKit.Paper;
+                RectTransform face;
+                if (k.Driver.appearance != null) face = CharacterPortrait.Create(plate.transform, k.Driver.appearance, 36, new Color(0.86f, 0.9f, 0.95f));
+                else face = UiKit.Picture(plate.transform, SpriteKit.Circle, paint, "Face").rectTransform;
+                face.Place(new Vector2(0f, 0.5f), new Vector2(36, 36), new Vector2(0.5f, 0.5f), new Vector2(78, 0));
+                HudKit.RingOver(face, paint);
+
+                var name = HudKit.Text(plate.transform, k.Driver.displayName, 20, TextAnchor.MiddleLeft, me ? HudKit.InkSolid : HudKit.Paper, !me);
+                name.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(120, 34), new Vector2(0f, 0.5f), new Vector2(104, 0));
+                var detail = HudKit.Text(plate.transform, "", 16, TextAnchor.MiddleRight, me ? HudKit.InkSolid : HudKit.PaperDim, false);
+                detail.rectTransform.Place(new Vector2(1f, 0.5f), new Vector2(76, 30), new Vector2(1f, 0.5f), new Vector2(-16, 0));
+                _standings.Add((k, rt, dia, num, detail));
+            }
+            // yours on top of the others while they slide past
+            foreach (var r in _standings) if (r.kart == _player) r.row.SetAsLastSibling();
+        }
+
+        Vector2 StandingSpot(KartController k) => new(k == _player ? 0f : 14f, -StandTop - (PositionOf(k) - 1) * (StandRowH + StandGap));
+
+        void UpdateStandings()
+        {
+            float t = 1f - Mathf.Exp(-10f * Time.deltaTime);
+            foreach (var (k, row, dia, num, detail) in _standings)
+            {
+                int place = PositionOf(k);
+                row.anchoredPosition = Vector2.Lerp(row.anchoredPosition, StandingSpot(k), t);
+                num.text = place.ToString();
+                dia.color = place <= 3 ? MatchSetup.RankColor(place) : HudKit.PaperFaint;
+                num.color = place <= 3 ? HudKit.InkSolid : HudKit.Paper;
+                detail.text = k.Finished ? MatchSetup.FormatTime(k.FinishTime) : k == _player ? "YOU" : "";
+            }
+        }
+
+        /// <summary>
+        /// The map: a clean dark rectangle with the track drawn from above and a round marker per
+        /// racer with their place in it (white on dark, ringed in their kart's paint; yours in orange).
+        /// </summary>
         void BuildMinimap(Transform canvas)
         {
-            var plate = HudKit.Plate(canvas, "MapPlate", HudKit.Ink);
-            plate.rectTransform.Place(new Vector2(0, 0.5f), new Vector2(340, 330), new Vector2(0, 0.5f), new Vector2(30, 0));
-            HudKit.Stripe(plate.rectTransform, HudKit.Hot, 8f, new Vector2(-12f, -8f));
-            var title = HudKit.Text(plate.transform, "TRACK", 16, TextAnchor.UpperLeft, HudKit.PaperDim);
-            title.rectTransform.Place(new Vector2(0, 1), new Vector2(120, 22), new Vector2(0, 1), new Vector2(34, -10));
+            var plate = UiKit.Picture(canvas, SpriteKit.Rounded(10), HudKit.Ink, "MapPlate");
+            plate.type = Image.Type.Sliced;
+            plate.preserveAspect = false;
+            plate.rectTransform.Place(new Vector2(1, 0), new Vector2(MapW, MapH), new Vector2(1, 0), new Vector2(-MapRight, MapBottom));
+            var edge = UiKit.Picture(plate.transform, SpriteKit.RoundedOutline(10, 2), new Color(1f, 1f, 1f, 0.16f), "Edge");
+            edge.type = Image.Type.Sliced;
+            edge.preserveAspect = false;
+            edge.raycastTarget = false;
+            edge.rectTransform.Stretch();
+            var title = HudKit.Text(plate.transform, "TRACK", 15, TextAnchor.MiddleLeft, HudKit.PaperDim, false);
+            title.rectTransform.Place(new Vector2(0, 1), new Vector2(120, 24), new Vector2(0, 1), new Vector2(14, -6));
 
-            // bounds of the track, so it fits the square
+            // fit the track (plus room for the markers) into the area under the title
             float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
             foreach (var pt in Track.Points) { minX = Mathf.Min(minX, pt.x); maxX = Mathf.Max(maxX, pt.x); minZ = Mathf.Min(minZ, pt.z); maxZ = Mathf.Max(maxZ, pt.z); }
-            float span = Mathf.Max(maxX - minX, maxZ - minZ) + Track.HalfWidth * 2f;
+            float pad = Track.HalfWidth * 2f + 4f;
             _mapCenter = new Vector2((minX + maxX) * 0.5f, (minZ + maxZ) * 0.5f);
-            const float size = 270f;
-            _mapScale = size / span;
+            var area = new Vector2(MapW - 32f, MapH - 52f);
+            _mapScale = Mathf.Min(area.x / (maxX - minX + pad), area.y / (maxZ - minZ + pad));
 
             _map = UiKit.Rect("Map", plate.transform);
-            _map.Place(new Vector2(0.5f, 0.5f), new Vector2(size, size), offset: new Vector2(8, -8));
-            var img = UiKit.Picture(_map, TrackMap(span), Color.white, "Track");
+            _map.Place(new Vector2(0.5f, 0f), area, new Vector2(0.5f, 0f), new Vector2(0, 16));
+            var img = UiKit.Picture(_map, TrackMap(area), Color.white, "Track");
             img.preserveAspect = false;
+            img.raycastTarget = false;
             img.rectTransform.Stretch();
 
             foreach (var k in Karts)
             {
                 bool me = k == _player;
-                float d = me ? 30f : 24f;
-                var dot = UiKit.Picture(_map, SpriteKit.Circle, k.Driver.appearance != null ? k.Driver.appearance.topColor : Color.white, "Dot " + k.Driver.displayName);
-                dot.rectTransform.sizeDelta = new Vector2(d, d);
-                var ring = UiKit.Picture(dot.transform, HudKit.ThinRing, me ? HudKit.Hot : HudKit.InkSolid, "Ring");
-                ring.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(d + 6, d + 6));
-                var num = HudKit.Text(dot.transform, "", me ? 17 : 14, TextAnchor.MiddleCenter, HudKit.InkSolid, false);
+                float d = me ? 28f : 24f;
+                var paint = k.Driver.appearance != null ? k.Driver.appearance.topColor : HudKit.Paper;
+                var dot = UiKit.Rect("Racer " + k.Driver.displayName, _map);
+                dot.anchorMin = dot.anchorMax = dot.pivot = new Vector2(0.5f, 0.5f);
+                dot.sizeDelta = new Vector2(d, d);
+                // yours has a soft orange glow that breathes, so it's easy to find
+                var halo = UiKit.Picture(dot, SpriteKit.SoftCircle, new Color(HudKit.Hot.r, HudKit.Hot.g, HudKit.Hot.b, 0.5f), "Halo");
+                halo.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(d * 2f, d * 2f));
+                halo.gameObject.SetActive(me);
+                var ring = UiKit.Picture(dot, SpriteKit.Circle, me ? HudKit.Paper : paint, "Ring");
+                ring.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(d + 4f, d + 4f));
+                var fill = UiKit.Picture(dot, SpriteKit.Circle, me ? HudKit.Hot : HudKit.InkSolid, "Fill");
+                fill.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(d - 2f, d - 2f));
+                var num = UiKit.Label(dot, "", me ? 17 : 15, TextAnchor.MiddleCenter, me ? HudKit.InkSolid : Color.white);
+                num.fontStyle = FontStyle.Bold;
                 num.rectTransform.Stretch();
-                num.gameObject.AddComponent<Outline>().effectColor = new Color(1f, 1f, 1f, 0.6f);
-                var crown = UiKit.Picture(dot.transform, SpriteKit.Icon(IconKind.Crown), HudKit.Gold, "Leader");
-                crown.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(20, 20), new Vector2(0.5f, 0f), new Vector2(0, 0));
-                crown.gameObject.AddComponent<Shadow>().effectColor = new Color(0f, 0f, 0f, 0.5f);
-                _dots.Add((k, dot.rectTransform, num, ring, crown));
+                var crown = UiKit.Picture(dot, SpriteKit.Icon(IconKind.Crown), HudKit.Gold, "Leader");
+                crown.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(18, 18), new Vector2(0.5f, 0f), new Vector2(0, 1));
+                foreach (var g in dot.GetComponentsInChildren<Graphic>()) g.raycastTarget = false;
+                _dots.Add((k, dot, num, ring, crown, halo));
             }
         }
 
-        /// <summary>The track from above: a dark edge, the road in paper white, the start line in checks.</summary>
-        Sprite TrackMap(float span)
+        /// <summary>The track from above (drawn at twice the size it's shown, so it stays sharp): a dark edge, the road in paper white, the start line in checks.</summary>
+        Sprite TrackMap(Vector2 area)
         {
-            const int px = 512;
-            float s = (px - 24f) / span;
-            Vector2 P(Vector3 w) => new(px * 0.5f + (w.x - _mapCenter.x) * s, px * 0.5f + (w.z - _mapCenter.y) * s);
-            var p = new Painter(px, px);
+            int pw = Mathf.RoundToInt(area.x * 2f), ph = Mathf.RoundToInt(area.y * 2f);
+            float s = _mapScale * 2f;
+            Vector2 P(Vector3 w) => new(pw * 0.5f + (w.x - _mapCenter.x) * s, ph * 0.5f + (w.z - _mapCenter.y) * s);
+            var p = new Painter(pw, ph);
             float road = Track.HalfWidth * 2f * s;
             int n = Track.Count;
-            for (int i = 0; i < n; i++) { var a = P(Track.Point(i)); var b = P(Track.Point(i + 1)); p.Line(a.x, a.y, b.x, b.y, road + 10f, new Color(0.03f, 0.04f, 0.07f, 0.9f)); }
-            for (int i = 0; i < n; i++) { var a = P(Track.Point(i)); var b = P(Track.Point(i + 1)); p.Line(a.x, a.y, b.x, b.y, road, new Color(0.98f, 0.97f, 0.94f, 0.85f)); }
+            for (int i = 0; i < n; i++) { var a = P(Track.Point(i)); var b = P(Track.Point(i + 1)); p.Line(a.x, a.y, b.x, b.y, road + 8f, new Color(0f, 0f, 0f, 0.55f)); }
+            for (int i = 0; i < n; i++) { var a = P(Track.Point(i)); var b = P(Track.Point(i + 1)); p.Line(a.x, a.y, b.x, b.y, road, new Color(0.98f, 0.97f, 0.94f, 0.78f)); }
             // the start / finish line
             var c = P(Track.Point(0));
             var r = new Vector2(Track.Right(0).x, Track.Right(0).z);
@@ -415,28 +564,27 @@ namespace CozyGame.Kart
             {
                 var a = c + r * (road * 0.5f) * (k / 3f);
                 var b = c + r * (road * 0.5f) * ((k + 1) / 3f);
-                p.Line(a.x, a.y, b.x, b.y, 6f, k % 2 == 0 ? HudKit.InkSolid : HudKit.Hot);
+                p.Line(a.x, a.y, b.x, b.y, 7f, k % 2 == 0 ? HudKit.InkSolid : HudKit.Hot);
             }
-            return p.ToSprite(new Vector2(0.5f, 0.5f), 100f);
+            return p.ToSprite(new Vector2(0.5f, 0.5f), 200f);
         }
 
         void UpdateMinimap()
         {
             var leader = Karts.OrderBy(PositionOf).FirstOrDefault();
-            foreach (var (k, dot, num, ring, crown) in _dots)
+            foreach (var (k, dot, num, ring, crown, halo) in _dots)
             {
                 var w = k.transform.position;
-                dot.anchoredPosition = new Vector2((w.x - _mapCenter.x) * _mapScale, (w.z - _mapCenter.y) * _mapScale);
+                // whole units, so the numbers stay sharp
+                dot.anchoredPosition = new Vector2(Mathf.Round((w.x - _mapCenter.x) * _mapScale), Mathf.Round((w.z - _mapCenter.y) * _mapScale));
                 int place = PositionOf(k);
                 num.text = place.ToString();
                 crown.enabled = k == leader;
-                bool me = k == _player;
-                if (me)
+                if (k == _player)
                 {
-                    dot.localScale = Vector3.one * (1f + 0.08f * Mathf.Sin(Time.time * 6f));
+                    halo.color = new Color(HudKit.Hot.r, HudKit.Hot.g, HudKit.Hot.b, 0.35f + 0.25f * Mathf.Sin(Time.time * 5f));
                     dot.SetAsLastSibling();
                 }
-                ring.color = me ? HudKit.Hot : place <= 3 ? MatchSetup.RankColor(place) : HudKit.InkSolid;
             }
         }
 
@@ -611,9 +759,8 @@ namespace CozyGame.Kart
             var item = _player.HeldItem;
             _item.Icon.sprite = SpriteKit.Icon(item != null ? item.Icon : IconKind.Star);
             _item.Icon.color = item != null ? Color.Lerp(item.color, HudKit.Paper, 0.35f) : HudKit.PaperFaint;
-            _item.Line.color = item != null ? Color.Lerp(HudKit.Hot, HudKit.Gold, Mathf.PingPong(Time.time * 2f, 1f)) : HudKit.PaperFaint;
-            _item.Root.localScale = Vector3.one * (item != null ? 1f + 0.03f * Mathf.Sin(Time.time * 6f) : 1f);
-            _itemName.text = item != null ? item.displayName.ToUpperInvariant() : "NO ITEM";
+            if (!_player.ItemRolling) _item.Line.color = item != null ? HudKit.Gold : HudKit.PaperFaint;
+            _itemName.text = item != null ? item.displayName.ToUpperInvariant() : "";
 
             float speed01 = Mathf.Clamp01(Mathf.Abs(_player.Speed) / (Config.maxSpeed * 1.5f));
             _speed.Color = _player.IsBoosting ? HudKit.Gold : HudKit.Hot;
@@ -621,6 +768,7 @@ namespace CozyGame.Kart
             _speedText.text = Mathf.RoundToInt(Mathf.Abs(_player.Speed) * 3.6f).ToString();
 
             UpdateMinimap();
+            UpdateStandings();
             UpdateRaceHud();
             bool draft = _player.Draft > 0.5f;
             _draftText.gameObject.SetActive(draft);
