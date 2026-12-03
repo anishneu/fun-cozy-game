@@ -39,11 +39,11 @@ namespace CozyGame.Kart
             _renderer.enabled = false;
             _trigger.enabled = false;
             _respawnAt = Time.time + 4f;
-            if (kart.HeldItem != null) return;
-            var item = KartItemSet.Instance.RandomItem();
-            if (item == null) return;
-            kart.GiveItem(item);
-            if (kart.IsLocal) Toasts.Show($"Got: {item.displayName}!  [Space] to use", 2f, item.color);
+            KartFx.Sparks(transform.position, 6f);
+            if (kart.IsLocal) Audio.Play(Sfx.ItemBox);
+            if (kart.HeldItem != null || kart.ItemRolling) return;
+            // the further back you are, the more helpful the item (the HUD spins a roulette meanwhile)
+            kart.GiveItem(KartItemSet.Instance.PickFor(kart));
         }
     }
 
@@ -71,7 +71,9 @@ namespace CozyGame.Kart
         void OnTriggerEnter(Collider other)
         {
             var kart = other.attachedRigidbody != null ? other.attachedRigidbody.GetComponent<KartController>() : null;
-            if (kart != null) kart.Boost(1.1f, 1.4f);
+            if (kart == null) return;
+            kart.Boost(1.1f, 1.4f);
+            if (kart.IsLocal) Audio.Play(Sfx.Boost, 0.8f);
         }
     }
 
@@ -93,6 +95,7 @@ namespace CozyGame.Kart
             shell._def = def;
             shell._dir = fwd;
             shell._born = Time.time;
+            if (owner.IsLocal) Audio.Play(Sfx.ShellFire);
         }
 
         void FixedUpdate()
@@ -107,7 +110,7 @@ namespace CozyGame.Kart
                 {
                     if (kart != _owner || Time.time - _born > 0.6f)
                     {
-                        kart.SpinOut(_def.spinSeconds);
+                        kart.TrySpin(_def.spinSeconds);
                         Destroy(gameObject);
                         return;
                     }

@@ -5,14 +5,21 @@ using UnityEngine;
 namespace CozyGame.Lobby
 {
     /// <summary>The front door. Swings open (2D squash toward the hinge) for arrivals and departures; opens the invite menu.</summary>
-    public sealed class FrontDoor : MonoBehaviour, IInteractable
+    public sealed class FrontDoor : MonoBehaviour, IInteractable, IHighlight
     {
+        public Bounds Highlight;
+        public Bounds HighlightBounds => Highlight;
+        public bool IsCreature => false;
         public Transform Panel;
         public SpriteRenderer PanelRenderer;
         public Vector3 Inside, Outside;
         float _openUntil, _open;
 
-        public void OpenFor(float seconds) => _openUntil = Mathf.Max(_openUntil, Time.time + seconds);
+        public void OpenFor(float seconds)
+        {
+            if (Time.time >= _openUntil) Audio.Play(Sfx.Door, 0.8f);
+            _openUntil = Mathf.Max(_openUntil, Time.time + seconds);
+        }
 
         void Update()
         {
@@ -31,8 +38,11 @@ namespace CozyGame.Lobby
     }
 
     /// <summary>The retro TV: the screen glows through cozy colors, and it's where you pick a mini-game.</summary>
-    public sealed class TvSet : MonoBehaviour, IInteractable
+    public sealed class TvSet : MonoBehaviour, IInteractable, IHighlight
     {
+        public Bounds Highlight;
+        public Bounds HighlightBounds => Highlight;
+        public bool IsCreature => false;
         public SpriteRenderer Screen;
         public SpriteRenderer Glow;
         public Vector3 Front;
@@ -167,6 +177,42 @@ namespace CozyGame.Lobby
                 _puffs[i].transform.localScale = Vector3.one * (t < 0.45f ? 0.6f : 1f);
                 _puffs[i].color = new Color(1f, 1f, 1f, (t < 0.7f ? 0.55f : 0.3f) * (1f - t * 0.6f));
             }
+        }
+    }
+
+    /// <summary>Shows a pillow only while someone is napping at the spot.</summary>
+    public sealed class NapPillow : MonoBehaviour
+    {
+        public ActivitySpot Spot;
+        SpriteRenderer _sr;
+
+        void Awake() => _sr = GetComponent<SpriteRenderer>();
+
+        void LateUpdate()
+        {
+            if (_sr != null && Spot != null) _sr.enabled = Spot.Occupant != null;
+        }
+    }
+
+    /// <summary>The floor lamp's switch: turn the lamp on or off (it goes back to automatic at sunrise / sunset).</summary>
+    public sealed class LampSwitch : MonoBehaviour, IInteractable, IHighlight
+    {
+        public RoomLighting Lighting;
+        public Vector3 At;
+        public Bounds Highlight;
+        public Bounds HighlightBounds => Highlight;
+        public bool IsCreature => false;
+
+        public string Prompt(RoomOccupant who) => Lighting != null && Lighting.LampIsOn ? "Turn the lamp off" : "Turn the lamp on";
+        public Vector3 InteractPosition => At;
+        public float InteractRadius => 1.5f;
+        public bool CanInteract(RoomOccupant who) => Lighting != null && who.Spot == null;
+        public void Interact(RoomOccupant who)
+        {
+            bool on = !Lighting.LampIsOn;
+            Lighting.SetLamp(on);
+            Audio.Play(Sfx.Lamp, 1f, on ? 1.1f : 0.9f);
+            Toasts.Show(on ? "Click. The lamp is on." : "Click. The lamp is off.", 2f, UiKit.TextColor);
         }
     }
 }

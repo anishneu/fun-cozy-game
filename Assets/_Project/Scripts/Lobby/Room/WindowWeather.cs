@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace CozyGame.Lobby
 {
-    public enum Weather { Sunny, Rainy, Snowy, Windy }
+    public enum Weather { Sunny, Rainy, Snowy, Windy, Cloudy }
 
     /// <summary>
     /// The daytime world outside the window and front door, with weather you can read at a glance:
@@ -13,7 +13,10 @@ namespace CozyGame.Lobby
     ///   Rainy: grey overcast sky, heavy dark clouds, misty haze, dense rain, lit city windows,
     ///          ripples in porch puddles, drops on the glass, a dimmer, cooler room.
     ///   Snowy: pale sky, light clouds, big drifting flakes, white rooftops, porch and a snow mound on the sill, frosty glass.
-    ///   Windy: bright sky with racing clouds, swaying trees, leaves flying past (a few blow inside), billowing curtains.
+    ///   Cloudy: a soft grey-blue overcast sky, no sun, no rain.
+    /// The weather follows the real clock: a new one every 30 minutes (the same for every visit in that
+    /// half hour), weighted toward fair weather.
+    ///   Windy: bright sky with racing clouds, swaying trees, leaves and gust lines flying past outside (the window is closed: nothing blows in).
     /// Everything sits behind the back wall and only shows through the window and door openings.
     /// </summary>
     public sealed class WindowWeather : MonoBehaviour
@@ -29,11 +32,56 @@ namespace CozyGame.Lobby
         public float NextChangeIn;
         public event Action<Weather> Changed;
 
-        float _sun, _rain, _snow, _wind, _snowPile;
+        float _sun, _rain, _snow, _wind, _cloud, _snowPile;
 
         /// <summary>Time of day from RoomLighting: 0 day, ~0.6 dusk, 1 night.</summary>
         public float Evening = 0.3f;
         public float RainAmount => _rain;
+        /// <summary>How grey and gloomy it is outside (0 clear .. 1 heavy rain), for the room's light.</summary>
+        public float Gloom => Mathf.Clamp01(_cloud * 0.45f + _rain * 0.8f + _snow * 0.4f + _wind * 0.15f);
+        /// <summary>How much direct sun comes in (0..1).</summary>
+        public float Sun => _sun * 0.9f + _wind * 0.6f;
+
+        /// <summary>Minutes between weather changes.</summary>
+        public const int SlotMinutes = 30;
+        static bool _manual;
+
+        /// <summary>The weather of the half hour containing <paramref name="t"/> (deterministic, never the same twice in a row).</summary>
+        public static Weather Scheduled(DateTime t)
+        {
+            long slot = (long)(t - new DateTime(2020, 1, 1)).TotalMinutes / SlotMinutes;
+            var w = Pick(slot);
+            var prev = Pick(slot - 1);
+            if (w == prev) w = Pick(slot * 7919 + 13);
+            if (w == prev) w = prev == Weather.Sunny ? Weather.Cloudy : Weather.Sunny;
+            return w;
+        }
+
+        static Weather Pick(long slot)
+        {
+            // sunny 30, cloudy 25, rainy 18, windy 15, snowy 12 (winter months: more snow, no wind)
+            var rng = new System.Random((int)(slot * 2654435761L % int.MaxValue));
+            int r = rng.Next(100);
+            bool winter = DateTime.Now.Month is 12 or 1 or 2;
+            if (r < 30) return Weather.Sunny;
+            if (r < 55) return Weather.Cloudy;
+            if (r < 73) return Weather.Rainy;
+            if (r < 88) return winter ? Weather.Snowy : Weather.Windy;
+            return winter ? Weather.Snowy : (r < 94 ? Weather.Snowy : Weather.Windy);
+        }
+
+        static float SecondsToNextSlot(DateTime now)
+        {
+            double m = now.Minute % SlotMinutes + now.Second / 60.0;
+            return (float)((SlotMinutes - m) * 60.0);
+        }
+
+        /// <summary>Settle every transition at once (screenshots).</summary>
+        public void Snap()
+        {
+            _sun = Current == Weather.Sunny ? 1 : 0; _rain = Current == Weather.Rainy ? 1 : 0; _snow = Current == Weather.Snowy ? 1 : 0;
+            _wind = Current == Weather.Windy ? 1 : 0; _cloud = Current == Weather.Cloudy ? 1 : 0;
+        }
         readonly List<Particle> _stars = new();
         SpriteRenderer _street;
 
@@ -44,7 +92,7 @@ namespace CozyGame.Lobby
         /// <summary>The view through the window in the room picture (tinted for the time of day and weather).</summary>
         public SpriteRenderer View, DoorView;
         SpriteRenderer _frost;
-        readonly List<Particle> _leaves = new(), _leavesIn = new(), _streaks = new();
+        readonly List<Particle> _leaves = new(), _streaks = new();
         static readonly Color[] LeafColors = { new(0.95f, 0.62f, 0.3f), new(0.86f, 0.4f, 0.3f), new(0.98f, 0.8f, 0.35f), new(0.55f, 0.72f, 0.38f) };
         CozyLookHandle _look;
         SpriteRenderer _sky, _glow, _skyline, _lights, _caps, _trees, _sunDisc, _rays, _patch, _sillSnow, _porch, _porchSnow, _haze;
@@ -60,12 +108,15 @@ namespace CozyGame.Lobby
             go.transform.SetParent(parent, false);
             var w = go.AddComponent<WindowWeather>();
             w._look = look;
+            // the real clock's half hour decides the weather (saved values from older versions are ignored)
+            start = RoomPrefs.WeatherChoice >= 0 ? (Weather)RoomPrefs.WeatherChoice : Scheduled(DateTime.Now);   // or the player's pick
             w.Current = start;
-            w.NextChangeIn = nextChangeIn > 0 ? nextChangeIn : UnityEngine.Random.Range(70f, 120f);
+            w.NextChangeIn = SecondsToNextSlot(DateTime.Now);
             w._sun = start == Weather.Sunny ? 1 : 0;
             w._rain = start == Weather.Rainy ? 1 : 0;
             w._snow = start == Weather.Snowy ? 1 : 0;
             w._wind = start == Weather.Windy ? 1 : 0;
+            w._cloud = start == Weather.Cloudy ? 1 : 0;
             w._snowPile = start == Weather.Snowy ? 0.8f : 0f;
             w.BuildLayers();
             return w;
@@ -161,20 +212,15 @@ namespace CozyGame.Lobby
             _sillSnow = Put(LobbyArt.SnowMound, new Vector3(1.29f, 1.41f, 3.25f), new Vector2(0.62f, 0f), -91, Color.white, name: "SillSnow");
             _frost = Put(LobbyArt.Frost, new Vector3(1.19f, 1.88f, 3.284f), new Vector2(1.02f, 1.12f), -159, new Color(1, 1, 1, 0), name: "Frost");
 
-            // Wind: leaves flying past outside, a few blowing in through the window, curly gust lines.
+            // Wind: leaves and curly gust lines flying past outside (behind the glass).
             for (int i = 0; i < 26; i++)
             {
                 var l = Put(LobbyArt.LeafBit, RandomInBox(), Vector2.one, -300, new Color(1, 1, 1, 0));
                 _leaves.Add(new Particle { T = l.transform, R = l, Speed = R(2.5f, 4.5f), Phase = R(0f, 10f), Size = (float)rnd.Next(0, LeafColors.Length) });
             }
-            for (int i = 0; i < 7; i++)
-            {
-                var l = Put(LobbyArt.LeafBit, new Vector3(1.3f, 1.6f, 3.1f), Vector2.one, 4, new Color(1, 1, 1, 0));
-                _leavesIn.Add(new Particle { T = l.transform, R = l, Speed = R(0.6f, 1.1f), Phase = R(0f, 1f), Size = (float)rnd.Next(0, LeafColors.Length) });
-            }
             for (int i = 0; i < 4; i++)
             {
-                var s = Put(LobbyArt.WindStreak, new Vector3(R(-4f, 4f), R(1.6f, 2.6f), R(0.5f, 2.5f)), Vector2.one, 3, new Color(1, 1, 1, 0));
+                var s = Put(LobbyArt.WindStreak, new Vector3(R(MinX, MaxX), R(0.6f, 2.6f), Z), Vector2.one * 0.7f, -300, new Color(1, 1, 1, 0));
                 _streaks.Add(new Particle { T = s.transform, R = s, Speed = R(1.5f, 2.5f), Phase = R(0f, 10f) });
             }
             for (int i = 0; i < 12; i++)
@@ -186,23 +232,34 @@ namespace CozyGame.Lobby
 
         static Vector3 RandomInBox() => new(UnityEngine.Random.Range(MinX, MaxX), UnityEngine.Random.Range(MinY, MaxY), Z + UnityEngine.Random.Range(-0.1f, 0.2f));
 
+        bool _forcedByTest;
+
+        /// <summary>Tests: show this weather regardless of the player's choice.</summary>
+        public void ForceForTest(Weather w) { _forcedByTest = true; ForceWeather(w); }
+
         public void ForceWeather(Weather w)
         {
             if (w == Current) return;
             Current = w;
-            NextChangeIn = UnityEngine.Random.Range(80f, 150f);
+            NextChangeIn = SecondsToNextSlot(DateTime.Now);
             Changed?.Invoke(w);
         }
 
         void Update()
         {
             float dt = Time.deltaTime;
-            NextChangeIn -= dt;
-            if (NextChangeIn <= 0f)
+            NextChangeIn -= Time.unscaledDeltaTime;
+            // the player picked the weather (Settings > Room): it stays
+            int chosen = RoomPrefs.WeatherChoice;
+            if (chosen >= 0 && !_forcedByTest)
             {
-                var options = new List<Weather> { Weather.Sunny, Weather.Rainy, Weather.Snowy, Weather.Windy };
-                options.Remove(Current);
-                ForceWeather(options[UnityEngine.Random.Range(0, options.Count)]);
+                if ((Weather)chosen != Current) ForceWeather((Weather)chosen);
+                NextChangeIn = 60f;
+            }
+            else if (NextChangeIn <= 0f)
+            {
+                var next = Scheduled(DateTime.Now.AddSeconds(5));
+                if (next != Current) ForceWeather(next); else NextChangeIn = SecondsToNextSlot(DateTime.Now.AddSeconds(5)) + 5f;
             }
 
             float k = dt * 0.4f;
@@ -210,7 +267,8 @@ namespace CozyGame.Lobby
             _rain = Mathf.MoveTowards(_rain, Current == Weather.Rainy ? 1 : 0, k);
             _snow = Mathf.MoveTowards(_snow, Current == Weather.Snowy ? 1 : 0, k);
             _wind = Mathf.MoveTowards(_wind, Current == Weather.Windy ? 1 : 0, k);
-            foreach (var c in Curtains) if (c != null) c.Wind = _wind;
+            _cloud = Mathf.MoveTowards(_cloud, Current == Weather.Cloudy ? 1 : 0, k);
+            foreach (var c in Curtains) if (c != null) c.Wind = 0f;   // the window is closed: curtains hang still
             _snowPile = Mathf.MoveTowards(_snowPile, Current == Weather.Snowy ? 1f : 0f, dt * (Current == Weather.Snowy ? 0.03f : 0.05f));
 
             // ---- Sky & city ----
@@ -352,24 +410,11 @@ namespace CozyGame.Lobby
                 var c = LeafColors[(int)l.Size];
                 l.R.color = new Color(c.r, c.g, c.b, _wind);
             }
-            // A few leaves blow in through the window, tumble across the room and settle on the floor.
-            foreach (var l in _leavesIn)
-            {
-                float t = (Time.time * 0.12f * l.Speed + l.Phase) % 1f;
-                var start = new Vector3(0.8f + l.Phase * 1.0f, 1.9f, 3.1f);
-                var end = new Vector3(2.5f + l.Phase * 3f, 0.02f, 0.4f + l.Phase * 1.5f);
-                var p = Vector3.Lerp(start, end, Mathf.SmoothStep(0, 1, Mathf.Min(1f, t * 1.4f)));
-                p.y += Mathf.Sin(t * 14f + l.Phase * 6f) * 0.15f * (1f - t);
-                l.T.position = p;
-                l.T.localRotation = Face * Quaternion.Euler(0, 0, t < 0.7f ? t * 900f : 20f);
-                var c = LeafColors[(int)l.Size];
-                l.R.color = new Color(c.r, c.g, c.b, _wind * Mathf.Clamp01((1f - t) * 4f));
-            }
             foreach (var s in _streaks)
             {
                 var p = s.T.position;
                 p.x += s.Speed * dt;
-                if (p.x > 6.5f) p = new Vector3(-6.5f, UnityEngine.Random.Range(1.6f, 2.7f), p.z);
+                if (p.x > MaxX + 0.5f) p = new Vector3(MinX - 0.5f, UnityEngine.Random.Range(0.6f, 2.6f), p.z);
                 s.T.position = p;
                 s.R.color = new Color(1, 1, 1, 0.3f * _wind * (0.5f + 0.5f * Mathf.Sin(Time.time * 1.5f + s.Phase)));
             }
@@ -379,8 +424,10 @@ namespace CozyGame.Lobby
 
         Color Mix(Color sunny, Color rainy, Color snowy, Color windy)
         {
-            float total = Mathf.Max(0.0001f, _sun + _rain + _snow + _wind);
-            return (sunny * _sun + rainy * _rain + snowy * _snow + windy * _wind) / total;
+            // cloudy: an overcast version of the sunny look (greyer, softer, no rain)
+            var cloudy = Color.Lerp(Color.Lerp(sunny, rainy, 0.55f), new Color(0.62f, 0.66f, 0.72f), 0.15f);
+            float total = Mathf.Max(0.0001f, _sun + _rain + _snow + _wind + _cloud);
+            return (sunny * _sun + rainy * _rain + snowy * _snow + windy * _wind + cloudy * _cloud) / total;
         }
     }
 }

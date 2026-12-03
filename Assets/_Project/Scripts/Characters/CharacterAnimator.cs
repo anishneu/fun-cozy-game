@@ -23,6 +23,9 @@ namespace CozyGame.Characters
         /// <summary>Optional world point the character glances toward.</summary>
         public Vector3? LookAt;
 
+        /// <summary>Longer strides (fewer steps per meter) for characters that cover ground fast (the dojo fighters).</summary>
+        public float StrideScale = 1f;
+
         /// <summary>Height of the seat surface for Sit/Drink/Drive (and the bed for Sleep), in the visual's parent space.</summary>
         public float SeatHeight = 0.45f;
 
@@ -75,8 +78,8 @@ namespace CozyGame.Characters
             int frame = 0;
             switch (pose)
             {
-                // Each character has a favorite way to nap (on the back, or curled up where the sheet has it).
-                case CharacterPose.Sleep: anim = _seed > 5f ? "nap2" : "nap"; break;
+                // Napping on the sofa: lying flat on the back along the seat.
+                case CharacterPose.Sleep: anim = "nap"; break;
                 case CharacterPose.Down: anim = "down"; break;
                 case CharacterPose.Sit: anim = "sit"; frame = (int)(_clock * 0.8f + _seed) % 2; break;
                 case CharacterPose.FloorSit: anim = "floorsit"; frame = (int)(_clock * 0.8f + _seed) % 2; break;
@@ -96,7 +99,7 @@ namespace CozyGame.Characters
                     {
                         anim = "walk";
                         // Counted in steps, so the feet keep pace with the ground at any speed.
-                        _walkPhase += dt * Mathf.Max(1.6f, Speed / (StepLength * Mathf.Max(0.3f, v.Scale)));
+                        _walkPhase += dt * Mathf.Max(1.6f, Speed / (StepLength * StrideScale * Mathf.Max(0.3f, v.Scale)));
                     }
                     else { anim = "idle"; frame = (int)(_clock * 1.2f + _seed) % 2; }
                     break;
@@ -140,7 +143,8 @@ namespace CozyGame.Characters
                 float step = Mathf.Repeat(_walkPhase, 1f);
                 bob = Mathf.Sin(step * Mathf.PI) * 0.022f * Mathf.Clamp01(Speed / 1.2f);
             }
-            v.SetOffset(Seated(pose) || lying ? SeatHeight / v.Scale : bob);
+            // knocked out lies on the ground; napping rests on its bed / sofa
+            v.SetOffset(pose == CharacterPose.Down ? 0.02f : Seated(pose) || lying ? SeatHeight / v.Scale : bob);
         }
 
         /// <summary>Hold the mug for a few seconds, raise it, sip, lower it.</summary>

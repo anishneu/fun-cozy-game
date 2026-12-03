@@ -7,6 +7,15 @@ namespace CozyGame.Core
 
     public enum Team { None, Ninja, Samurai }
 
+    /// <summary>The games' names and taglines, as players see them.</summary>
+    public static class GameInfo
+    {
+        public static string Title(MiniGame g) => g == MiniGame.Kart ? "Alpine Racing" : "Covet the Crown";
+        public static string Tagline(MiniGame g) => g == MiniGame.Kart
+            ? "Three laps along the coast. Drift, boost and bump your way to first."
+            : "Ninjas break the cage and run off with the crown. Samurai guard it until time runs out.";
+    }
+
     /// <summary>Someone taking part in a mini-game: the local player, an NPC friend, or a bot.</summary>
     [Serializable]
     public sealed class Participant
@@ -32,6 +41,10 @@ namespace CozyGame.Core
     {
         public MiniGame game;
         public Team localTeam = Team.Ninja;
+        /// <summary>Go straight into the match without the game's menu ("Play again").</summary>
+        public bool skipMenu;
+        /// <summary>The last match's result (the lobby gets it when you head home from the game's menu).</summary>
+        public MatchResult lastResult;
         public readonly List<Participant> participants = new();
     }
 

@@ -19,3 +19,5 @@ MonoBehaviour:
   speedBoost: 1.3
   duration: 4
   heal: 15
+  maxCharges: 0
+  hitsPerCharge: 3

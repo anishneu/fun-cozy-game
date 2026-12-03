@@ -29,24 +29,24 @@ namespace CozyGame.NinjaSamurai
             {
                 l.displayName = "Ninjas";
                 l.maxHp = 90f;
-                l.moveSpeed = 5.7f;
+                l.moveSpeed = 4.2f;
                 l.respawnSeconds = 4f;
                 l.teamColor = new Color(0.45f, 0.55f, 0.95f);
-                l.skills.Add(Make<MeleeSkill>("Strike", "Quick slash. Also cracks the glass cage.", 0.45f, s => { s.damage = 18f; s.range = 1.8f; s.cageDamage = 1f; }));
-                l.skills.Add(Make<ProjectileSkill>("Shuriken", "Throw a star.", 2.2f, s => { s.damage = 14f; }));
-                l.skills.Add(Make<DashSkill>("Dash", "Burst forward, briefly untouchable.", 3.5f, s => { s.speed = 15f; }));
+                l.skills.Add(Make<MeleeSkill>("Strike", "Quick slash at the enemy in front (steps in to reach). Also cracks the glass cage.", 0.4f, s => { s.damage = 16f; s.range = 2f; s.arc = 120f; s.knockback = 3f; s.cageDamage = 1f; }));
+                l.skills.Add(Make<ProjectileSkill>("Shuriken", "Throw a fan of 3 stars. Holds 3 throws; land 2 hits to get one back.", 0.35f, s => { s.damage = 10f; s.count = 3; s.spread = 14f; s.speed = 17f; s.maxRange = 16f; s.maxCharges = 3; s.hitsPerCharge = 2; }));
+                l.skills.Add(Make<DashSkill>("Dash", "Burst far forward, untouchable. One use; land 3 hits to earn it back.", 0.6f, s => { s.speed = 26f; s.duration = 0.25f; s.maxCharges = 1; s.hitsPerCharge = 3; }));
                 l.skills.Add(Make<SmokeBombSkill>("Smoke Bomb", "Hide in smoke. Bots can't see you inside.", 14f, s => { s.radius = 4.5f; s.duration = 6f; }));
             }
             else
             {
                 l.displayName = "Samurai";
                 l.maxHp = 120f;
-                l.moveSpeed = 4.9f;
+                l.moveSpeed = 3.8f;
                 l.respawnSeconds = 6f;
                 l.teamColor = new Color(0.95f, 0.4f, 0.35f);
-                l.skills.Add(Make<MeleeSkill>("Slash", "Heavy katana swing.", 0.9f, s => { s.damage = 26f; s.range = 2.2f; s.knockback = 6f; }));
-                l.skills.Add(Make<BlockSkill>("Block", "Guard. Attackers who hit your guard get stunned.", 3f, s => { s.duration = 1.3f; }));
-                l.skills.Add(Make<ChargeSkill>("Charge", "Rush forward and knock enemies away.", 7f, s => { s.damage = 22f; }));
+                l.skills.Add(Make<MeleeSkill>("Slash", "Heavy katana swing at the enemy in front.", 0.7f, s => { s.damage = 24f; s.range = 2.3f; s.arc = 140f; s.knockback = 6f; s.lunge = 1.2f; }));
+                l.skills.Add(Make<BlockSkill>("Block", "Guard: blocks hits from the front, bounces stars, and stuns anyone who strikes it.", 2.5f, s => { s.duration = 1.2f; }));
+                l.skills.Add(Make<ChargeSkill>("Charge", "Rush and slam everyone in the way. One use; land 3 hits to earn it back.", 1f, s => { s.damage = 22f; s.speed = 18f; s.duration = 0.4f; s.maxCharges = 1; s.hitsPerCharge = 3; }));
                 l.skills.Add(Make<WarCrySkill>("War Cry", "Speed up and heal nearby allies.", 16f, s => { s.heal = 15f; }));
             }
             return l;

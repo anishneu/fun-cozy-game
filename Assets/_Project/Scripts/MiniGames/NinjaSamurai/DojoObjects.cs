@@ -209,11 +209,19 @@ namespace CozyGame.NinjaSamurai
         {
             float life = Mathf.InverseLerp(_born, _until, Time.time);
             float alpha = life < 0.1f ? life / 0.1f : life > 0.8f ? (1f - life) / 0.2f : 1f;
+            var cam = Camera.main;
             for (int i = 0; i < _puffs.Count; i++)
             {
                 var p = _puffs[i];
                 p.localPosition += new Vector3(Mathf.Sin(Time.time + i), 0.3f, Mathf.Cos(Time.time * 0.8f + i)) * (0.15f * Time.deltaTime);
-                MaterialKit.Paint(p.GetComponent<Renderer>(), new Color(0.55f, 0.55f, 0.6f, 0.6f * alpha));
+                // Puffs thin out around the camera, so a cloud never blinds the player behind it.
+                float near = 1f;
+                if (cam != null)
+                {
+                    float r = p.localScale.x * 0.5f, d = Vector3.Distance(cam.transform.position, p.position);
+                    near = Mathf.Lerp(0.12f, 1f, Mathf.Clamp01((d - r) / 3f));
+                }
+                MaterialKit.Paint(p.GetComponent<Renderer>(), new Color(0.6f, 0.6f, 0.66f, 0.4f * alpha * near));
             }
             if (Time.time > _until) Destroy(gameObject);
         }
@@ -222,46 +230,78 @@ namespace CozyGame.NinjaSamurai
     }
 
     /// <summary>Thrown shuriken. Hits the first enemy fighter, stops at walls.</summary>
+    /// <summary>A thrown star: a spinning steel shuriken with a short trail, flying flat at chest height.</summary>
     public sealed class Projectile : MonoBehaviour
     {
         Fighter _owner;
         float _damage, _speed, _until;
+        int _slot;
         Vector3 _dir;
+        Transform _star;
 
-        public static void Spawn(Fighter owner, Vector3 dir, float damage, float speed, float life, Color color)
+        public static void Spawn(Fighter owner, Vector3 dir, float damage, float speed, float life, Color color, int slot = -1)
         {
-            var go = MaterialKit.Glow(PrimitiveType.Cube, "Shuriken", null, owner.Chest + dir * 0.6f, new Vector3(0.3f, 0.04f, 0.3f), color, 0.8f);
+            var go = new GameObject("Shuriken");
+            go.transform.position = owner.Chest + dir * 0.7f;
             var p = go.AddComponent<Projectile>();
             p._owner = owner;
             p._dir = dir;
             p._damage = damage;
             p._speed = speed;
+            p._slot = slot;
             p._until = Time.time + life;
+
+            // the star faces the camera and spins
+            var star = new GameObject("Star");
+            star.transform.SetParent(go.transform, false);
+            var sr = star.AddComponent<SpriteRenderer>();
+            sr.sprite = CombatFx.Star;
+            sr.color = Color.Lerp(color, Color.white, 0.25f);
+            sr.sortingOrder = 92;
+            star.transform.localScale = Vector3.one * (0.5f / Mathf.Max(0.01f, sr.sprite.bounds.size.x));
+            p._star = star.transform;
+
+            var trail = go.AddComponent<TrailRenderer>();
+            trail.time = 0.12f;
+            trail.startWidth = 0.18f;
+            trail.endWidth = 0f;
+            trail.material = TrailMaterial;
+            trail.startColor = new Color(color.r, color.g, color.b, 0.7f);
+            trail.endColor = new Color(color.r, color.g, color.b, 0f);
+            trail.numCapVertices = 2;
         }
+
+        static Material _trailMat;
+        static Material TrailMaterial => _trailMat != null ? _trailMat : _trailMat = new Material(Shader.Find("Sprites/Default"));
 
         void Update()
         {
             float step = _speed * Time.deltaTime;
-            transform.Rotate(0, 1080f * Time.deltaTime, 0, Space.World);
+            var cam = Camera.main;
+            if (cam != null) _star.rotation = cam.transform.rotation * Quaternion.Euler(0, 0, -Time.time * 1400f);
             if (Time.time > _until || _owner == null) { Destroy(gameObject); return; }
 
             foreach (var f in _owner.Match.Fighters)
             {
                 if (f.Team == _owner.Team || f.IsDown) continue;
                 var toF = f.Chest - transform.position;
+                toF.y = 0f;
                 float along = Vector3.Dot(toF, _dir);
                 if (along < -0.3f || along > step + 0.3f) continue;
-                if ((toF - _dir * along).magnitude < 0.6f)
+                if ((toF - _dir * along).magnitude < 0.55f)
                 {
-                    f.TakeHit(_owner, _damage, _dir * 2f);
+                    if (f.Dodging) continue;   // flies past a dodging target
+                    f.TakeHit(_owner, _damage, _dir * 2.5f, _slot, true);
                     Destroy(gameObject);
                     return;
                 }
             }
 
-            if (Physics.Raycast(transform.position, _dir, out var hit, step, ~0, QueryTriggerInteraction.Ignore)
-                && hit.collider.GetComponent<CharacterController>() == null)
+            // walls, pillars, the cage (not people: they're checked above)
+            foreach (var hit in Physics.RaycastAll(transform.position, _dir, step, ~0, QueryTriggerInteraction.Ignore))
             {
+                if (hit.collider.GetComponent<CharacterController>() != null || hit.collider.GetComponentInParent<Fighter>() != null) continue;
+                CombatFx.Hit(hit.point, new Color(0.85f, 0.88f, 0.95f), 0.35f);
                 Destroy(gameObject);
                 return;
             }

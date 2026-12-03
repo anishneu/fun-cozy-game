@@ -56,7 +56,7 @@ namespace CozyGame.Core
             IsLoading = true;
             LoadStarted?.Invoke(target);
 
-            yield return _screen.Show(tip);
+            yield return _screen.Show(tip, target);
             float shownAt = Time.unscaledTime;
 
             Payload = payload;

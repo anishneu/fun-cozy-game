@@ -25,8 +25,21 @@ namespace CozyGame.Characters
         public bool Frozen;
 
         CharacterController _cc;
-        Vector3 _planar, _impulse;
-        float _vy;
+        Vector3 _planar, _impulse, _burst;
+        float _vy, _burstUntil;
+
+        /// <summary>True during a burst (dash, dodge, charge).</summary>
+        public bool Bursting => Time.time < _burstUntil;
+
+        /// <summary>Move at exactly this velocity for a moment, whatever the input (a dash or a dodge
+        /// covers a set distance instead of a nudge that fades out).</summary>
+        public void Burst(Vector3 velocity, float seconds)
+        {
+            velocity.y = 0f;
+            _burst = velocity;
+            _burstUntil = Time.time + seconds;
+            _impulse = Vector3.zero;
+        }
 
         public Vector3 PlanarVelocity => _planar + _impulse;
         public float PlanarSpeed => PlanarVelocity.magnitude;
@@ -54,7 +67,9 @@ namespace CozyGame.Characters
             var move = new Vector3(DesiredMove.x, 0, DesiredMove.z);
             move = Vector3.ClampMagnitude(move, 1f);
             var target = Frozen ? Vector3.zero : move * (Run ? runSpeed : walkSpeed) * SpeedMultiplier;
-            _planar = Vector3.MoveTowards(_planar, target, acceleration * dt);
+            if (Bursting && !Frozen) _planar = _burst;
+            else if (_burstUntil > 0f) { _planar = Vector3.ClampMagnitude(_burst, walkSpeed); _burstUntil = 0f; }   // ease out of the burst
+            else _planar = Vector3.MoveTowards(_planar, target, acceleration * dt);
             _impulse = Vector3.MoveTowards(_impulse, Vector3.zero, 25f * dt);
 
             var face = FaceDirection ?? (_planar.sqrMagnitude > 0.04f ? _planar : Vector3.zero);
@@ -93,6 +108,7 @@ namespace CozyGame.Characters
             _cc.enabled = was;
             _planar = _impulse = Vector3.zero;
             _vy = 0;
+            _burstUntil = 0f;
         }
 
         public void SetCollision(bool on)

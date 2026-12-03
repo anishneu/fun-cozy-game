@@ -25,6 +25,8 @@ namespace CozyGame.NinjaSamurai
                 f.SpeedBuff(speedBoost, duration);
                 f.Hp = Mathf.Min(f.MaxHp, f.Hp + heal);
             }
+            CombatFx.FloorRing(user.transform.position, radius, new Color(1f, 0.82f, 0.4f, 0.9f), 0.7f);
+            user.Match.PlayNear(Sfx.WarCry, user.transform.position);
             if (user.IsLocal) Toasts.Show("War cry! Allies nearby are faster.");
             return true;
         }

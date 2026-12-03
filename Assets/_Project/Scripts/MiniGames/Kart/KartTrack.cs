@@ -126,17 +126,10 @@ namespace CozyGame.Kart
             mr.sharedMaterial = MaterialKit.Opaque;
             MaterialKit.Paint(mr, new Color(0.33f, 0.32f, 0.36f));
 
-            // White edge lines.
-            for (int i = 0; i < Count; i++)
-            {
-                var a = Point(i); var b = Point(i + 1);
-                foreach (float side in new[] { -1f, 1f })
-                {
-                    var line = MaterialKit.Box("EdgeLine", go.transform, (a + b) * 0.5f + Right(i) * side * (HalfWidth - 0.15f) + Vector3.up * 0.03f,
-                        new Vector3(0.2f, 0.01f, (b - a).magnitude * 1.02f), new Color(0.95f, 0.94f, 0.9f), false);
-                    line.transform.rotation = Quaternion.LookRotation(b - a);
-                }
-            }
+            // White edge lines: continuous strips that follow the curve.
+            var lineColors = new[] { new Color(0.95f, 0.94f, 0.9f) };
+            Ribbon(go.transform, "EdgeLine", -(HalfWidth - 0.05f), -(HalfWidth - 0.25f), 0.03f, 0f, _ => 0, lineColors, false);
+            Ribbon(go.transform, "EdgeLine", HalfWidth - 0.25f, HalfWidth - 0.05f, 0.03f, 0f, _ => 0, lineColors, false);
 
             // Dashed center line.
             for (int i = 0; i < Count; i += 3)
@@ -151,23 +144,60 @@ namespace CozyGame.Kart
         {
             var parent = new GameObject("Barriers").transform;
             parent.SetParent(root, false);
-            var red = new Color(0.85f, 0.25f, 0.22f);
-            var white = new Color(0.96f, 0.94f, 0.9f);
-            for (int i = 0; i < Count; i++)
+            var colors = new[] { new Color(0.85f, 0.25f, 0.22f), new Color(0.96f, 0.94f, 0.9f) };
+            // a solid, continuous wall on each side (red and white blocks every two samples);
+            // each block joins its neighbours exactly, so curves have no gaps or overlaps
+            float o = HalfWidth + 0.35f;
+            Ribbon(parent, "Barrier", -o - 0.3f, -o + 0.3f, 0f, 0.7f, i => (i / 2) % 2, colors, true);
+            Ribbon(parent, "Barrier", o - 0.3f, o + 0.3f, 0f, 0.7f, i => (i / 2) % 2, colors, true);
+        }
+
+        /// <summary>
+        /// A strip along the track between two offsets from the center line (inner &lt; outer, negative
+        /// is left), at height y; with a height it's a wall (top and both sides). Each segment's color
+        /// comes from <paramref name="colorOf"/> (-1 skips it). Neighbouring segments share their edges
+        /// (offset along the averaged direction), so bends stay seamless.
+        /// </summary>
+        public void Ribbon(Transform parent, string name, float inner, float outer, float y, float height, System.Func<int, int> colorOf, Color[] colors, bool collider)
+        {
+            for (int k = 0; k < colors.Length; k++)
             {
-                var a = Point(i);
-                var b = Point(i + 1);
-                var dir = b - a;
-                float len = dir.magnitude;
-                var rot = Quaternion.LookRotation(dir);
-                var right = Vector3.Cross(Vector3.up, dir.normalized);
-                var color = (i / 2) % 2 == 0 ? red : white;
-                foreach (float side in new[] { -1f, 1f })
+                var verts = new List<Vector3>();
+                var tris = new List<int>();
+                void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d)   // a-b-c-d clockwise seen from the front
                 {
-                    var mid = (a + b) * 0.5f + right * side * (HalfWidth + 0.35f) + Vector3.up * 0.35f;
-                    var box = MaterialKit.Box("Barrier", parent, mid, new Vector3(0.6f, 0.7f, len * 1.15f), color);
-                    box.transform.rotation = rot;
+                    int n = verts.Count;
+                    verts.Add(a); verts.Add(b); verts.Add(c); verts.Add(d);
+                    tris.AddRange(new[] { n, n + 1, n + 2, n, n + 2, n + 3 });
                 }
+                for (int i = 0; i < Count; i++)
+                {
+                    if (colorOf(i) != k) continue;
+                    var up = Vector3.up * (y + height);
+                    var lo0 = Point(i) + Right(i) * inner; var hi0 = Point(i) + Right(i) * outer;
+                    var lo1 = Point(i + 1) + Right(i + 1) * inner; var hi1 = Point(i + 1) + Right(i + 1) * outer;
+                    Quad(lo0 + up, lo1 + up, hi1 + up, hi0 + up);   // top
+                    if (height > 0f)
+                    {
+                        var dn = Vector3.up * y;
+                        Quad(hi0 + dn, hi0 + up, hi1 + up, hi1 + dn);   // outer side
+                        Quad(lo0 + dn, lo1 + dn, lo1 + up, lo0 + up);   // inner side
+                    }
+                }
+                if (verts.Count == 0) continue;
+                var mesh = new Mesh { name = name };
+                mesh.indexFormat = verts.Count > 60000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16;
+                mesh.SetVertices(verts);
+                mesh.SetTriangles(tris, 0);
+                mesh.RecalculateNormals();
+                mesh.RecalculateBounds();
+                var go = new GameObject(name);
+                go.transform.SetParent(parent, false);
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = MaterialKit.Opaque;
+                MaterialKit.Paint(mr, colors[k]);
+                if (collider) go.AddComponent<MeshCollider>().sharedMesh = mesh;
             }
         }
 

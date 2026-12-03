@@ -8,7 +8,7 @@ namespace CozyGame.Lobby
     /// drop; the friend picks the free spot that helps most, walks there, uses it, chats,
     /// and eventually heads home through the front door.
     /// </summary>
-    public sealed class NpcFriendBrain : MonoBehaviour, IInteractable
+    public sealed class NpcFriendBrain : MonoBehaviour, IInteractable, IHighlight
     {
         enum State { Arriving, Deciding, Walking, Using, Wandering, Leaving }
 
@@ -18,6 +18,10 @@ namespace CozyGame.Lobby
 
         public bool IsLeaving => _state == State.Leaving;
         public bool IsArriving => _state == State.Arriving;
+        /// <summary>Current activity (for diagnostics).</summary>
+        public string StateName => _state.ToString();
+        /// <summary>How many times a walk to a spot was blocked and given up (diagnostics).</summary>
+        public int BlockedWalks { get; private set; }
 
         LobbyDirector _dir;
         State _state;
@@ -102,6 +106,19 @@ namespace CozyGame.Lobby
                         Occupant.Steering.Stop();
                         _state = State.Deciding;
                         _timer = 0.5f;
+                        break;
+                    }
+                    if (Occupant.Steering.Arrived && Occupant.Steering.GaveUp
+                        && Vector3.Distance(transform.position, _target.Approach) > 0.7f)
+                    {
+                        // Blocked on the way: don't pop into the seat from across the room. Pick something else.
+                        BlockedWalks++;
+                        _target.CancelReservation(Occupant);
+                        _avoid = _target;
+                        _avoidUntil = Time.time + 12f;
+                        _target = null;
+                        _state = State.Deciding;
+                        _timer = Random.Range(0.3f, 0.8f);
                         break;
                     }
                     if (Occupant.Steering.Arrived)
@@ -290,6 +307,9 @@ namespace CozyGame.Lobby
 
         public string Prompt(RoomOccupant who) => $"Talk to {Occupant.DisplayName}";
         public Vector3 InteractPosition => transform.position;
+        public Bounds HighlightBounds => Occupant != null && Occupant.Visual != null && Occupant.Visual.FrameRenderer != null
+            ? Occupant.Visual.FrameRenderer.bounds : new Bounds(transform.position + Vector3.up * 0.8f, new Vector3(0.6f, 1.6f, 0.1f));
+        public bool IsCreature => true;
         public float InteractRadius => 1.6f;
         public bool CanInteract(RoomOccupant who) => _state != State.Leaving && _state != State.Arriving && who.Spot == null;
         public void Interact(RoomOccupant who) => _dir.Ui.OpenFriendMenu(this);

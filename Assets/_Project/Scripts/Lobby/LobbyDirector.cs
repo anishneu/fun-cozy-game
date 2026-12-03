@@ -24,8 +24,120 @@ namespace CozyGame.Lobby
         public RoomOccupant Player { get; private set; }
         public PlayerLobbyController PlayerController { get; private set; }
         public readonly List<NpcFriendBrain> Friends = new();
+
+        /// <summary>Dev / smoke test: "evening,Weather" pins the time of day and weather, settled at once.</summary>
+        void SmokeMood(string arg)
+        {
+            var p = arg.Split(',');
+            RoomLighting.Pin(float.Parse(p[0], System.Globalization.CultureInfo.InvariantCulture));
+            Weather.ForceForTest((Lobby.Weather)System.Enum.Parse(typeof(Lobby.Weather), p[1]));
+            Weather.Snap();
+            Lighting.Snap();
+        }
+
+        /// <summary>Dev / smoke test: flip the lamp switch.</summary>
+        void SmokeLamp() => Lamp.Interact(Player);
+
+        System.Collections.IEnumerator HoverSoon()
+        {
+            yield return new WaitForSecondsRealtime(0.35f);   // after the window has laid out
+            var race = GameObject.Find("Button: Race!");
+            if (race != null) race.GetComponent<UiButtonFx>()?.OnPointerEnter(null);
+        }
+
+        /// <summary>Dev / smoke test: open one of the lobby windows for a screenshot.</summary>
+        void SmokeUi(string which)
+        {
+            switch (which)
+            {
+                case "tv": Ui.OpenTvMenu(); break;
+                case "room": Ui.OpenSettings(2); break;
+                case "cropsave":
+                    GameObject.Find("Button: Save photo")?.GetComponent<UnityEngine.UI.Button>()?.onClick.Invoke();
+                    break;
+                case "gi":   // (the profile is open after "cropsave")
+                    GameObject.Find("Button: Ninja gi")?.GetComponent<UnityEngine.UI.Button>()?.onClick.Invoke();
+                    break;
+                case "bubble":
+                    Ui.CloseMenu();
+                    var talker = Friends.FirstOrDefault(b => !b.IsLeaving);
+                    if (talker != null) talker.Occupant.Say("Is it just me, or does the rain make everything feel extra cozy tonight?", 40f);
+                    Player.Say("Totally!", 40f);
+                    break;
+                case "general": Ui.OpenSettings(4); break;
+                case "audio": Ui.OpenSettings(3); break;
+                case "whoshere": Ui.CloseMenu(); Ui.OpenWhoIsHere(); break;
+                case "focuscoffee":   // stand by things: a bubble over them says what E does
+                    Ui.CloseMenu();
+                    Ui.CloseWhoIsHere();
+                    Player.Motor.Teleport(Room.Spots.First(s => s.Kind == SpotKind.Coffee).Approach + new Vector3(0.5f, 0f, -0.2f));
+                    break;
+                case "focustv":
+                    Player.Motor.Teleport(Room.Tv.Front + new Vector3(-0.3f, 0f, 0f));
+                    break;
+                case "focusseat":
+                    Player.Motor.Teleport(Room.Spots.First(s => s.Kind == SpotKind.Seat).Approach + new Vector3(0f, 0f, -0.3f));
+                    break;
+                case "focuswindow":
+                    Player.Motor.Teleport(Room.Spots.First(s => s.Kind == SpotKind.Window).Approach + new Vector3(0f, 0f, -0.4f));
+                    break;
+                case "focusfriend":
+                    var pal = Friends.FirstOrDefault(b => !b.IsLeaving && !b.IsArriving && b.Occupant.Spot == null);
+                    if (pal != null) Player.Motor.Teleport(pal.transform.position + new Vector3(-0.9f, 0f, -0.3f));
+                    else if (Cat != null) Player.Motor.Teleport(Cat.transform.position + new Vector3(-0.7f, 0f, -0.3f));   // everyone's sitting: the cat
+                    break;
+                case "crop":
+                    // a test picture: a soft gradient with a sun, to see the cropper and the saved avatar
+                    var t = new Texture2D(640, 420, TextureFormat.RGBA32, false);
+                    for (int y = 0; y < t.height; y++)
+                        for (int x = 0; x < t.width; x++)
+                        {
+                            var c = Color.Lerp(new Color(0.95f, 0.55f, 0.35f), new Color(0.35f, 0.45f, 0.85f), y / (float)t.height);
+                            if ((new Vector2(x, y) - new Vector2(400, 230)).magnitude < 80) c = new Color(1f, 0.9f, 0.5f);
+                            t.SetPixel(x, y, c);
+                        }
+                    t.Apply();
+                    Ui.OpenCropper(t);
+                    break;
+                case "hover":
+                    Ui.OpenTvMenu();
+                    StartCoroutine(HoverSoon());
+                    break;
+                case "profile": Ui.OpenProfile(0); break;
+                case "settings": Ui.OpenSettings(0); break;
+                case "controls": Ui.SmokeControls(); break;
+                case "drawer": Ui.OpenDrawer(); break;
+                case "friends": Ui.SmokeFriends(); break;
+                case "exit": Ui.SmokeExit(); break;
+            }
+        }
+
+        /// <summary>Dev / smoke test: lay the first friend down on the sofa for a nap.</summary>
+        void SmokeNap(string gender)
+        {
+            var f = Friends.FirstOrDefault(b => !b.IsLeaving && CharacterOptions.GenderOf(b.Occupant.Visual.Appearance).ToString() == gender)
+                 ?? Friends.FirstOrDefault(b => !b.IsLeaving);
+            if (f == null || Room == null || Room.NapSpot == null) return;
+            foreach (var other in Friends)
+                if (other != f && other.Occupant.Spot != null && (other.Occupant.Spot == Room.NapSpot || Room.NapSpot.NapSeats.Contains(other.Occupant.Spot)))
+                    other.Occupant.Vacate();
+            // the shot shows just the napper on the sofa (gender switched if no friend of it is here)
+            if (CharacterOptions.GenderOf(f.Occupant.Visual.Appearance).ToString() != gender)
+            {
+                var look = f.Occupant.Visual.Appearance.Clone(); look.gender = gender; f.Occupant.Visual.Apply(look);
+            }
+            foreach (var other in Friends) other.Occupant.Visual.SetVisible(other == f);
+            f.Occupant.Occupy(Room.NapSpot);
+        }
+
+        /// <summary>Dev / smoke test: end the nap shots (everyone visible again).</summary>
+        void SmokeNapEnd()
+        {
+            foreach (var b in Friends) { b.Occupant.Visual.SetVisible(true); if (b.Occupant.Spot == Room.NapSpot) b.Occupant.Vacate(); }
+        }
         public WindowWeather Weather { get; private set; }
         public LobbyCat Cat { get; private set; }
+        public LampSwitch Lamp { get; private set; }
         public string PlayerName => Player != null ? Player.DisplayName : "friend";
 
         LobbyState _state;
@@ -72,16 +184,26 @@ namespace CozyGame.Lobby
             Weather.View = Room.WindowView;
             Weather.DoorView = Room.DoorwayView;
             Lighting = RoomLighting.Build(transform, Room.Lights);
+            Lamp = new GameObject("LampSwitch").AddComponent<LampSwitch>();
+            Lamp.Highlight = LobbyRoom.LampBox;
+            Lamp.transform.SetParent(transform, false);
+            Lamp.Lighting = Lighting;
+            Lamp.At = new Vector3(-2.75f, 0f, 1.75f);   // in front of the floor lamp, at the sofa's left end
 
             Ui = gameObject.AddComponent<LobbyUi>();
         }
 
         void Start()
         {
+            Audio.PlayMusic(MusicTrack.Lobby);
+            Audio.Warm();
             SpawnPlayer();
             Cat = LobbyCat.Spawn(this, _state.catPosition);
             RestoreFriends(Services.Get<SceneLoader>().GetPayload<MatchResult>());
             Ui.Init(this);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (LobbyDiagnostics.Enabled) gameObject.AddComponent<LobbyDiagnostics>().Dir = this;
+#endif
             _arrivalTimer = _state.nextArrivalIn > 0 ? _state.nextArrivalIn : Random.Range(Config.arrivalInterval.x, Config.arrivalInterval.y);
         }
 
@@ -111,17 +233,23 @@ namespace CozyGame.Lobby
                 return;
             }
 
-            int i = 0;
+            // Back from a game (or a scene change): everyone settles back in around the room, on the
+            // sofa, the pillows or wherever they like, instead of standing in a bunch at the TV.
+            var used = new List<Vector3>();
             foreach (var rec in _state.present)
             {
                 var f = Roster.Get(rec.friendId);
                 if (f == null) continue;
-                var pos = Room.Tv.Front + new Vector3(-0.9f * (i % 3) - 0.5f, 0, -0.5f * (i / 3) - 0.3f);
-                i++;
+                var pos = Room.RandomWanderPoint();
+                for (int tries = 0; tries < 8 && used.Any(u => (u - pos).sqrMagnitude < 1f); tries++) pos = Room.RandomWanderPoint();
+                used.Add(pos);
                 var brain = SpawnFriend(f, pos, rec.stayRemaining, false);
                 brain.Occupant.HasCoffee = rec.hasCoffee;
                 brain.Occupant.CoffeeUntil = Time.time + 30f;
                 brain.InvitedToPlay = rec.invited;
+                var spot = Room.Spots.Where(sp => sp.IsFree && sp.Kind != SpotKind.Nap && sp.Kind != SpotKind.Coffee)
+                    .OrderBy(sp => f.favoriteSpot == sp.Kind ? 0 : 1).ThenBy(_ => Random.value).FirstOrDefault();
+                if (spot != null && Random.value < 0.75f) brain.StartIn(spot);
 
                 if (result != null && _state.lastMatchFriendIds.Contains(f.id))
                 {
@@ -152,6 +280,8 @@ namespace CozyGame.Lobby
             {
                 Weather.Evening = Lighting.Evening;
                 Lighting.Rain = Weather.RainAmount;
+                Lighting.Gloom = Weather.Gloom;
+                Lighting.Sun = Weather.Sun;
             }
             if (Friends.Count < Config.maxFriends)
             {
@@ -194,6 +324,7 @@ namespace CozyGame.Lobby
                 Lobby.Weather.Rainy => ("It's starting to rain...", IconKind.Drop),
                 Lobby.Weather.Snowy => ("Snow is falling outside!", IconKind.Snow),
                 Lobby.Weather.Windy => ("The wind is picking up!", IconKind.Cloud),
+                Lobby.Weather.Cloudy => ("Clouds rolled in.", IconKind.Cloud),
                 _ => ("The sun came out.", IconKind.Sun),
             };
             Toasts.Show(text, 3f, UiKit.TextColor, icon);
@@ -222,6 +353,24 @@ namespace CozyGame.Lobby
             SpawnFriend(f, Room.Door.Outside, RandomStay(), true);
             Toasts.Show($"{f.displayName} is at the door!");
             return true;
+        }
+
+        /// <summary>Ask this friend over (from the friend list). False if they're here or the room is full.</summary>
+        public bool TryCallFriend(FriendDefinition f)
+        {
+            if (f == null || Friends.Count >= Config.maxFriends || Friends.Any(b => b.Occupant.Id == f.id)) return false;
+            SpawnFriend(f, Room.Door.Outside, RandomStay(), true);
+            Toasts.Show($"{f.displayName} is on the way!");
+            return true;
+        }
+
+        /// <summary>The saved profile changed (name, look, costume): show it on the player.</summary>
+        public void RefreshPlayer()
+        {
+            var p = Services.Get<ProfileService>().Current;
+            if (p == null || Player == null) return;
+            Player.Visual.Apply(p.appearance);
+            Player.SetName(p.displayName);
         }
 
         public void OnFriendLeft(NpcFriendBrain brain)
@@ -283,6 +432,7 @@ namespace CozyGame.Lobby
             foreach (var f in Friends) Consider(f);
             Consider(Room.Door);
             Consider(Room.Tv);
+            if (Lamp != null) Consider(Lamp);
             if (Cat != null) Consider(Cat);
             return best;
         }
@@ -344,7 +494,7 @@ namespace CozyGame.Lobby
             }
             _leavingScene = Services.Get<SceneLoader>().Load(
                 game == MiniGame.Kart ? SceneId.Kart : SceneId.NinjaSamurai, request,
-                game == MiniGame.Kart ? "Start your engines!" : "Sneak or guard. Protect the crown... or steal it!");
+                game == MiniGame.Kart ? "Alpine Racing: start your engines!" : "Covet the Crown: sneak or guard. Protect it... or steal it!");
         }
 
         void OnEnable()

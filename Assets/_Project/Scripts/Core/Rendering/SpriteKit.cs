@@ -8,6 +8,7 @@ namespace CozyGame.Core
     {
         None, Heart, Star, Crown, Bolt, Moon, Sun, Cloud, Drop, Snow, Flag, Sword, Shield, Cup, Paw,
         Kart, Shuriken, Smoke, Trophy, Chat, Hand, Door, Tv, Play, Home, Shell, Clock, Person, Gear,
+        Gate, RainCloud,
     }
 
     /// <summary>
@@ -201,7 +202,8 @@ namespace CozyGame.Core
 
         // ---------------- Icons ----------------
 
-        public static Sprite Icon(IconKind kind) => Get("icon_" + kind, () =>
+        /// <summary>The UI kit's painted icon where it has one, otherwise a drawn one.</summary>
+        public static Sprite Icon(IconKind kind) => KitArt.Icon(kind) ?? Get("icon_" + kind, () =>
         {
             var p = new Painter(128, 128);
             Icons.Draw(p, kind, Color.white);

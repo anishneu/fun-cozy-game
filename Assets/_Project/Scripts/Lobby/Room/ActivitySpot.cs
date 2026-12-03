@@ -17,13 +17,28 @@ namespace CozyGame.Lobby
     }
 
     /// <summary>
+    /// Something the interact highlight can frame when you're next to it: its world bounds, and
+    /// whether it's a creature (a ring at its feet, the prompt beside it) or furniture (corners
+    /// around it, the prompt above it).
+    /// </summary>
+    public interface IHighlight
+    {
+        Bounds HighlightBounds { get; }
+        bool IsCreature { get; }
+    }
+
+    /// <summary>
     /// A "smart object" spot: sofa seat, nap, coffee machine, window, TV cushion.
     /// Holds capacity (one occupant or reservation), the pose to play, how long NPCs
     /// stay, and which needs it restores. A Nap spot spans two sofa seats.
     /// </summary>
-    public sealed class ActivitySpot : MonoBehaviour, IInteractable
+    public sealed class ActivitySpot : MonoBehaviour, IInteractable, IHighlight
     {
         public SpotKind Kind;
+        /// <summary>Where the spot's furniture is (the highlight frames it).</summary>
+        public Bounds Highlight;
+        public Bounds HighlightBounds => Highlight;
+        public bool IsCreature => false;
         public string Label;
         public CharacterPose Pose = CharacterPose.Sit;
         public float SeatHeight = 0.48f;

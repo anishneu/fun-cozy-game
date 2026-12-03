@@ -27,6 +27,13 @@ namespace CozyGame.Lobby
 
         WorldLabel _nameTag;
 
+        /// <summary>Rename (the player changed their name in Settings).</summary>
+        public void SetName(string name)
+        {
+            DisplayName = name;
+            _nameTag?.SetText(name);
+        }
+
         public static RoomOccupant Spawn(Transform parent, string id, string displayName, CharacterAppearance look,
             Vector3 position, Quaternion rotation, bool isPlayer, FriendDefinition friend = null)
         {
@@ -46,8 +53,7 @@ namespace CozyGame.Lobby
             o.Motor.walkSpeed = 1.8f;   // an easy stroll: about 3 steps a second
             o.Motor.runSpeed = 3.8f;
             o.Steering = AgentSteering.Add(go, o.Motor);
-            o._nameTag = WorldUI.Instance.Add(go.transform, Vector3.up * (o.Visual.TotalHeight + 0.25f), displayName, 18,
-                color: isPlayer ? UiKit.AccentColor : UiKit.TextColor);
+            o._nameTag = WorldUI.Instance.Add(go.transform, Vector3.up * (o.Visual.TotalHeight + 0.25f), displayName, 16, color: Color.white);
             return o;
         }
 
@@ -70,7 +76,9 @@ namespace CozyGame.Lobby
             {
                 if (Spot == null) return Visual.TotalHeight;
                 if (Spot.Kind == SpotKind.Nap) return Spot.SeatHeight + 0.55f;
-                if (Spot.Pose is CharacterPose.Sit or CharacterPose.FloorSit) return Visual.TotalHeight - Visual.HipHeight + Spot.SeatHeight;
+                // on the sofa the body sinks into the cushion a little: without this the name hung well above the head
+                if (Spot.Pose is CharacterPose.Sit) return Visual.TotalHeight - Visual.HipHeight + Spot.SeatHeight - 0.12f;
+                if (Spot.Pose is CharacterPose.FloorSit) return Visual.TotalHeight - Visual.HipHeight + Spot.SeatHeight;
                 return Visual.TotalHeight;
             }
         }

@@ -15,7 +15,7 @@ MonoBehaviour:
   team: 1
   displayName: Ninjas
   maxHp: 90
-  moveSpeed: 5.7
+  moveSpeed: 4.2
   respawnSeconds: 4
   teamColor: {r: 0.45, g: 0.55, b: 0.95, a: 1}
   skills:

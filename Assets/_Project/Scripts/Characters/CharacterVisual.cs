@@ -138,6 +138,16 @@ namespace CozyGame.Characters
             foreach (var g in _gear) g.r.sprite = v == PaperView.Side ? g.side : v == PaperView.Back ? g.back : g.front;
         }
 
+        /// <summary>The renderer showing the current frame (for afterimages).</summary>
+        public SpriteRenderer FrameRenderer => _sprite;
+
+        /// <summary>Tint the character (white = as painted); used for a quick flash when hit.</summary>
+        public void SetTint(Color c)
+        {
+            if (_sprite != null) _sprite.color = c;
+            foreach (var g in _gear) if (g.r != null) g.r.color = c;
+        }
+
         /// <summary>Raise the body (seated poses rest the frame's seat point on the seat).</summary>
         public void SetOffset(float height) => Body.localPosition = new Vector3(0f, height, 0f);
 

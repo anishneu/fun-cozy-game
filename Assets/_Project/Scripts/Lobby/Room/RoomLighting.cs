@@ -6,14 +6,21 @@ using UnityEngine;
 namespace CozyGame.Lobby
 {
     /// <summary>
-    /// The lofi mood of the drawing room: a painted "darkness" layer over the whole room with soft
-    /// pools of light cut out around every lamp, the TV, the window and the fairy lights, plus warm
-    /// glows on top. How dark it gets follows the time of day (warm late afternoon, golden dusk,
-    /// deep blue night) and the weather (rain makes it moodier).
-    /// Time of day follows the real clock; "-cozyEvening 0..1" on the command line pins it (tests).
+    /// The mood of the lobby: a multiply "shade" over the room, with pools of light cut out around
+    /// the light sources and warm glows on top.
+    ///   Day (7:00-17:00 on the real clock): the lamps are off and daylight comes through the window.
+    ///     Sunny is bright and warm; cloudy, snowy and windy are softer; rain is grey and moody.
+    ///   Evening (17:00-19:30) and dawn (5:30-7:00): golden-rosy light, and the lamps come on.
+    ///   Night: with the floor lamp on, the whole room is warmly lit (a light, golden shade, brightest
+    ///     around the lamp); with it off, a calm, dimmer blue that's still easy to see in, with the TV
+    ///     and the coffee machine glowing. Gloomy weather deepens the shade a little.
+    ///   The lamp works by day too: a little warmer and brighter.
+    /// "-cozyEvening 0..1" on the command line pins the time of day (tests).
     /// </summary>
     public sealed class RoomLighting : MonoBehaviour
     {
+        public enum Kind { Always, Lamp, Daylight }
+
         public struct LightSource
         {
             public Vector3 Position;
@@ -21,11 +28,15 @@ namespace CozyGame.Lobby
             public Color Glow;
             public float GlowSize;
             public bool Flicker;
+            public Kind Type;
         }
 
-        /// <summary>0 = day, ~0.6 = dusk, 1 = night. The lobby never goes below a warm afternoon.</summary>
+        /// <summary>0.3 = day, ~0.6 = dusk, 1 = night.</summary>
         public float Evening { get; private set; } = 0.6f;
-        public float Rain;
+        /// <summary>From the weather: rain (0..1), overall gloom (0..1) and direct sun (0..1).</summary>
+        public float Rain, Gloom, Sun = 1f;
+        /// <summary>How much the lamps are on (0 by day, 1 after dark).</summary>
+        public float LampsOn { get; private set; }
 
         static float? _pinned;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -34,8 +45,17 @@ namespace CozyGame.Lobby
         /// <summary>Pin the time of day (0..1), or null to follow the clock.</summary>
         public static void Pin(float? evening) => _pinned = evening;
 
-        SpriteRenderer _dark;
-        bool _multiply, _additive;
+        // four shades: lamp light on / off x daylight on / off, blended by how much of each there is
+        readonly SpriteRenderer[,] _shades = new SpriteRenderer[2, 2];
+
+        /// <summary>The player's lamp switch: null follows the time of day, true / false forces it.
+        /// It holds until the next sunrise or sunset, then the lamp goes back to automatic.</summary>
+        public bool? LampOverride { get; private set; }
+        bool _autoWasOn;
+        /// <summary>Whether the lamp is (or is turning) on.</summary>
+        public bool LampIsOn => (LampOverride ?? _autoWasOn);
+        public void SetLamp(bool on) => LampOverride = on;
+        bool _multiply, _additive, _snap;
         MaterialPropertyBlock _block;
         static readonly int TintId = Shader.PropertyToID("_Tint");
 
@@ -59,6 +79,8 @@ namespace CozyGame.Lobby
             return cache;
         }
         readonly List<(SpriteRenderer r, LightSource l, float phase)> _glows = new();
+        // over the painted lampshade (it's drawn lit): darkens it while the lamp is off
+        readonly List<SpriteRenderer> _shadeOff = new();
 
         public static RoomLighting Build(Transform parent, IReadOnlyList<LightSource> lights)
         {
@@ -69,27 +91,26 @@ namespace CozyGame.Lobby
             return rl;
         }
 
-        void Create(IReadOnlyList<LightSource> lights)
+        /// <summary>Settle the time of day and the lamps at once (screenshots).</summary>
+        public void Snap() => _snap = true;
+
+        /// <summary>A shade layer in the camera's image plane: a soft vignette, minus the pools of the chosen lights.</summary>
+        SpriteRenderer Shade(string name, IReadOnlyList<LightSource> lights, Func<LightSource, bool> include, int order)
         {
-            ReadPinFromCommandLine();
-            // The darkness layer lies in the camera's image plane (camera tilt 22 degrees), so a light's
-            // pool lands exactly where the light appears on screen.
             var rot = Quaternion.Euler(22f, 0f, 0f);
             var center = new Vector3(0f, 1.3f, 1.0f);
             const float width = 18f, height = 10f, ppu = 16f;
             int w = Mathf.RoundToInt(width * ppu), h = Mathf.RoundToInt(height * ppu);
-
-            var go = new GameObject("Darkness");
+            var go = new GameObject(name);
             go.transform.SetParent(transform, false);
             go.transform.SetPositionAndRotation(center - rot * Vector3.forward * 8f, rot);
-
             var local = new List<(Vector2 p, float r, float s)>();
             foreach (var l in lights)
             {
+                if (!include(l)) continue;
                 var lp = go.transform.InverseTransformPoint(l.Position);
                 local.Add((new Vector2(lp.x * ppu + w / 2f, lp.y * ppu + h / 2f), l.Radius * ppu, l.Strength));
             }
-
             var p = new Painter(w, h);
             for (int y = 0; y < h; y++)
                 for (int x = 0; x < w; x++)
@@ -100,23 +121,35 @@ namespace CozyGame.Lobby
                         float d = Vector2.Distance(new Vector2(x, y), lp) / r;
                         if (d < 1f) lit += s * (1f - d) * (1f - d);
                     }
-                    // Corners and the near floor sink into shadow (a painterly vignette).
+                    // the far corners and the near floor sink a little into shadow (a soft vignette)
                     float ex = Mathf.Abs(x / (float)w - 0.5f) * 2f, ey = y / (float)h;
-                    float vignette = Mathf.Clamp01((ex - 0.55f) * 1.4f) * 0.5f + Mathf.Clamp01((0.25f - ey) * 2.4f) * 0.35f;
-                    // Contrasty falloff: lit areas clear completely (keeping their warm, saturated
-                    // colors) and only real shadow takes the tint, instead of a half-tint everywhere.
-                    float a = Mathf.Clamp01(Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.12f, 0.9f, 1f - lit)) + vignette);
+                    float vignette = Mathf.Clamp01((ex - 0.6f) * 1.2f) * 0.35f + Mathf.Clamp01((0.22f - ey) * 2.2f) * 0.25f;
+                    float a = Mathf.Clamp01(Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.1f, 0.9f, 1f - lit)) * 0.85f + 0.15f + vignette);
                     p.Blend(x, y, Color.white, a);
                 }
-            _dark = go.AddComponent<SpriteRenderer>();
-            _dark.sprite = p.ToSprite(new Vector2(0.5f, 0.5f), ppu);
-            _dark.sortingOrder = 250;
-            // True multiply keeps colors rich (an alpha overlay would just fog them); falls back if unavailable.
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = p.ToSprite(new Vector2(0.5f, 0.5f), ppu);
+            sr.sortingOrder = order;
+            // true multiply keeps colors rich (an alpha overlay would just fog them); falls back if unavailable
             var mul = Mat(ref _multiplyMat, "CozySpriteMultiply");
-            if (mul != null) { _dark.sharedMaterial = mul; _multiply = true; }
-            var add = Mat(ref _additiveMat, "CozySpriteAdditive");
+            if (mul != null) { sr.sharedMaterial = mul; _multiply = true; }
+            return sr;
+        }
 
-            // Warm glows over the darkness for the light sources themselves.
+        void Create(IReadOnlyList<LightSource> lights)
+        {
+            if (_pinned == null) RoomPrefs.ApplyTime();   // the player's chosen time of day (Settings > Room)
+            ReadPinFromCommandLine();
+            // Every mix of lamp light and daylight (the TV and the coffee machine always glow).
+            for (int lamp = 0; lamp < 2; lamp++)
+                for (int day = 0; day < 2; day++)
+                {
+                    bool withLamp = lamp == 1, withDay = day == 1;
+                    _shades[lamp, day] = Shade("Shade" + lamp + day, lights,
+                        l => l.Type == Kind.Always || (l.Type == Kind.Lamp && withLamp) || (l.Type == Kind.Daylight && withDay), 250 + lamp * 2 + day);
+                }
+            var add = Mat(ref _additiveMat, "CozySpriteAdditive");
+            var rot = Quaternion.Euler(22f, 0f, 0f);
             int i = 0;
             foreach (var l in lights)
             {
@@ -130,6 +163,19 @@ namespace CozyGame.Lobby
                 sr.sortingOrder = 260;
                 if (add != null) { sr.sharedMaterial = add; _additive = true; }
                 _glows.Add((sr, l, i++ * 1.7f));
+                if (l.Type == Kind.Lamp)
+                {
+                    var off = new GameObject("LampshadeOff");
+                    off.transform.SetParent(transform, false);
+                    off.transform.SetPositionAndRotation(l.Position + rot * new Vector3(0f, -0.05f, 0f), rot);
+                    off.transform.localScale = new Vector3(1.15f, 1.0f, 1f);
+                    var osr = off.AddComponent<SpriteRenderer>();
+                    osr.sprite = SpriteKit.SoftCircle;
+                    osr.sortingOrder = 249;
+                    var mul = Mat(ref _multiplyMat, "CozySpriteMultiply");
+                    if (mul != null) osr.sharedMaterial = mul;
+                    _shadeOff.Add(osr);
+                }
             }
         }
 
@@ -141,14 +187,14 @@ namespace CozyGame.Lobby
                     _pinned = Mathf.Clamp01(v);
         }
 
-        /// <summary>Evening amount from the local clock: warm afternoon by day, dusk 17-19h, night after.</summary>
+        /// <summary>Time of day from the local clock: 0.3 by day (7-17h), dusk 17-19:30h, night after, dawn 5:30-7h.</summary>
         public static float FromClock(DateTime now)
         {
             float hour = now.Hour + now.Minute / 60f;
             float night;
-            if (hour >= 8f && hour < 16.5f) night = 0f;
-            else if (hour >= 16.5f && hour < 20f) night = Mathf.InverseLerp(16.5f, 20f, hour);
-            else if (hour >= 6f && hour < 8f) night = 1f - Mathf.InverseLerp(6f, 8f, hour);
+            if (hour >= 7f && hour < 17f) night = 0f;
+            else if (hour >= 17f && hour < 19.5f) night = Mathf.InverseLerp(17f, 19.5f, hour);
+            else if (hour >= 5.5f && hour < 7f) night = 1f - Mathf.InverseLerp(5.5f, 7f, hour);
             else night = 1f;
             return Mathf.Lerp(0.3f, 1f, night);
         }
@@ -157,37 +203,71 @@ namespace CozyGame.Lobby
         {
             float target = _pinned ?? FromClock(DateTime.Now);
             Evening = Mathf.MoveTowards(Evening, target, Time.deltaTime * 0.05f);
-            if (Time.timeSinceLevelLoad < 0.5f) Evening = target;
+            if (Time.timeSinceLevelLoad < 0.5f || _snap) Evening = target;
 
             float ev = Evening;
-            // Day: soft warm shade. Dusk: rosy violet. Night: deep blue.
-            var dusk = new Color(0.32f, 0.16f, 0.3f);
-            var night = new Color(0.06f, 0.06f, 0.2f);
-            var day = new Color(0.4f, 0.24f, 0.22f);
-            var tint = ev < 0.6f ? Color.Lerp(day, dusk, Mathf.InverseLerp(0.3f, 0.6f, ev)) : Color.Lerp(dusk, night, Mathf.InverseLerp(0.6f, 1f, ev));
-            float alpha = Mathf.Lerp(0.22f, 0.62f, Mathf.InverseLerp(0.3f, 1f, ev)) + Rain * 0.08f;
-            if (_dark != null)
-            {
-                if (_multiply)
-                {
-                    // Multiply tint: warm amber by day, rosy violet at dusk, deep blue at night.
-                    var mDay = new Color(0.96f, 0.84f, 0.74f);
-                    var mDusk = new Color(0.58f, 0.44f, 0.72f);
-                    var mNight = new Color(0.26f, 0.26f, 0.58f);
-                    var m = ev < 0.6f ? Color.Lerp(mDay, mDusk, Mathf.InverseLerp(0.3f, 0.6f, ev)) : Color.Lerp(mDusk, mNight, Mathf.InverseLerp(0.6f, 1f, ev));
-                    Tint(_dark, new Color(m.r, m.g, m.b, Mathf.Clamp01(Mathf.Lerp(0.55f, 0.85f, Mathf.InverseLerp(0.3f, 1f, ev)) + Rain * 0.1f)), true);
-                }
-                else _dark.color = new Color(tint.r, tint.g, tint.b, alpha);
-            }
+            float dusk = Mathf.InverseLerp(0.3f, 0.6f, ev);    // 0 day .. 1 golden hour
+            float night = Mathf.InverseLerp(0.6f, 1f, ev);      // 0 dusk .. 1 night
+            // the lamps come on through the evening and stay on after dark (off by day)
+            float autoLamp = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.45f, 0.7f, ev));
+            bool autoOn = autoLamp > 0.5f;
+            if (autoOn != _autoWasOn) { _autoWasOn = autoOn; LampOverride = null; }   // sunrise / sunset resets the switch
+            float lampTarget = LampOverride.HasValue ? (LampOverride.Value ? 1f : 0f) : autoLamp;
+            LampsOn = _snap || Time.timeSinceLevelLoad < 0.5f ? lampTarget : Mathf.MoveTowards(LampsOn, lampTarget, Time.deltaTime * (LampOverride.HasValue ? 3f : 0.5f));
+            _snap = false;
 
-            float lampOn = Mathf.Lerp(0.35f, 1f, Mathf.InverseLerp(0.3f, 0.9f, ev));
+            float gloom = Mathf.Clamp01(Gloom);
+            float lamp01 = Mathf.Clamp01(LampsOn);
+            // The lamp is the room's main light: switching it changes the whole room at any time of day.
+            // (The shade multiplies the room by its color, so a lamp-off color is clearly darker and
+            // cooler, a lamp-on color light and warm.)
+            // lamp OFF: day a dim, cool room lit only by the window; dusk dusky rose; night a blue dark
+            var dayOffC = Color.Lerp(new Color(0.66f, 0.66f, 0.7f), new Color(0.58f, 0.62f, 0.74f), gloom);
+            float dayOffS = Mathf.Lerp(0.55f, 0.65f, gloom);
+            var duskOffC = new Color(0.72f, 0.52f, 0.52f);
+            const float duskOffS = 0.66f;
+            var nightOffC = new Color(0.36f, 0.4f, 0.64f);
+            float nightOffS = 0.78f + gloom * 0.04f;
+            // lamp ON: a warm, well lit room (a touch golden at dusk and night)
+            var dayOnC = Color.Lerp(new Color(1f, 0.92f, 0.8f), new Color(0.86f, 0.86f, 0.9f), gloom * 0.6f);
+            float dayOnS = Mathf.Lerp(0.18f, 0.35f, gloom);
+            var duskOnC = new Color(1f, 0.8f, 0.62f);
+            const float duskOnS = 0.38f;
+            var nightOnC = new Color(1f, 0.82f, 0.6f);
+            float nightOnS = 0.42f + gloom * 0.04f;
+
+            var offC = Color.Lerp(Color.Lerp(dayOffC, duskOffC, dusk), nightOffC, night);
+            float offS = Mathf.Lerp(Mathf.Lerp(dayOffS, duskOffS, dusk), nightOffS, night);
+            var onC = Color.Lerp(Color.Lerp(dayOnC, duskOnC, dusk), nightOnC, night);
+            float onS = Mathf.Lerp(Mathf.Lerp(dayOnS, duskOnS, dusk), nightOnS, night);
+            var c = Color.Lerp(offC, onC, lamp01);
+            float strength = Mathf.Lerp(offS, onS, lamp01);
+            float daylight = 1f - night;
+            for (int lamp = 0; lamp < 2; lamp++)
+                for (int day = 0; day < 2; day++)
+                {
+                    float wgt = (lamp == 1 ? LampsOn : 1f - LampsOn) * (day == 1 ? daylight : 1f - daylight);
+                    var sr = _shades[lamp, day];
+                    if (_multiply) Tint(sr, new Color(c.r, c.g, c.b, strength * wgt), true);
+                    else sr.color = new Color(c.r * 0.3f, c.g * 0.3f, c.b * 0.4f, strength * 0.4f * wgt);
+                }
+
             foreach (var (r, l, phase) in _glows)
             {
                 if (r == null) continue;
+                float on = l.Type == Kind.Lamp ? LampsOn
+                    : l.Type == Kind.Daylight ? (1f - night) * Mathf.Lerp(0.4f, 1f, Mathf.Clamp01(Sun))
+                    : Mathf.Lerp(0.5f, 1f, Mathf.Max(night, gloom));
                 float flicker = l.Flicker ? 0.85f + 0.15f * Mathf.PerlinNoise(Time.time * 3f, phase) : 1f;
-                var c = l.Glow;
-                // Additive light is much stronger than an alpha overlay, so it gets a gentler strength.
-                Tint(r, new Color(c.r, c.g, c.b, c.a * lampOn * flicker * (_additive ? 0.32f : 1f)), _additive);
+                var gc = l.Glow;
+                Tint(r, new Color(gc.r, gc.g, gc.b, gc.a * on * flicker * (_additive ? (l.Type == Kind.Lamp ? Mathf.Lerp(0.7f, 0.55f, night) : 0.36f) : 1f)), _additive);
+            }
+            foreach (var osr in _shadeOff)
+            {
+                if (osr == null) continue;
+                var dark = new Color(0.36f, 0.32f, 0.34f, 0.8f * (1f - LampsOn));
+                if (_multiply) Tint(osr, dark, true);
+                else osr.color = new Color(0f, 0f, 0f, 0.4f * (1f - LampsOn));
             }
         }
     }

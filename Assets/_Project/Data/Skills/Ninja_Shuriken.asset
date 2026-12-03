@@ -13,9 +13,14 @@ MonoBehaviour:
   m_Name: Ninja_Shuriken
   m_EditorClassIdentifier: CozyGame.NinjaSamurai::CozyGame.NinjaSamurai.ProjectileSkill
   displayName: Shuriken
-  description: Throw a star.
-  cooldown: 2.2
-  damage: 14
-  speed: 24
-  maxRange: 18
+  description: Throw a fan of 3 stars. Holds 3 throws; land 2 hits to get one back.
+  cooldown: 0.35
+  damage: 10
+  speed: 17
+  maxRange: 16
   color: {r: 0.75, g: 0.78, b: 0.85, a: 1}
+  assistAngle: 18
+  maxCharges: 3
+  hitsPerCharge: 2
+  count: 3
+  spread: 14

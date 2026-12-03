@@ -52,6 +52,8 @@ namespace CozyGame.Lobby
         const float PillowPpm = 1066f;
 
         Transform _root, _art;
+        SpriteRenderer _sideboard;
+        readonly SpriteRenderer[] _pillows = new SpriteRenderer[2];
 
         public static LobbyRoom Build(Transform root)
         {
@@ -88,6 +90,36 @@ namespace CozyGame.Lobby
 
         /// <summary>A world point at depth z that lands on picture pixel (px, py).</summary>
         static Vector3 OnPicture(float px, float py, float z) => new(X(px), (ScreenUp(py) - z * Sin) / Cos, z);
+
+        /// <summary>A flat box covering picture pixels (px0, py0)-(px1, py1) at depth z (for the interact highlight).</summary>
+        public static Bounds PictureBox(float px0, float py0, float px1, float py1, float z = 2.5f)
+        {
+            var b = new Bounds(OnPicture(px0, py0, z), Vector3.zero);
+            b.Encapsulate(OnPicture(px1, py1, z));
+            return b;
+        }
+
+        /// <summary>
+        /// A flat box covering a (tilted) sprite as the camera sees it: its corners slid along the
+        /// view direction onto one depth, so the box doesn't grow by the sprite's depth.
+        /// </summary>
+        static Bounds SpriteBox(SpriteRenderer r)
+        {
+            var local = r.sprite.bounds;
+            var view = Quaternion.Euler(22f, 0f, 0f) * Vector3.forward;
+            float z0 = r.transform.position.z;
+            var box = new Bounds();
+            for (int i = 0; i < 4; i++)
+            {
+                var p = r.transform.TransformPoint(new Vector3(i % 2 == 0 ? local.min.x : local.max.x, i < 2 ? local.min.y : local.max.y, 0f));
+                p += view * ((z0 - p.z) / view.z);
+                if (i == 0) box = new Bounds(p, Vector3.zero); else box.Encapsulate(p);
+            }
+            return box;
+        }
+
+        /// <summary>The floor lamp in the picture.</summary>
+        public static Bounds LampBox => PictureBox(286f, 296f, 398f, 714f, 3.1f);
 
         // ---------------- Physics (invisible) ----------------
 
@@ -214,13 +246,14 @@ namespace CozyGame.Lobby
                 Door.Panel.SetParent(doorRoot.transform, false);
             }
             Door.Inside = new Vector3(DoorX, 0, 2.7f);
+            Door.Highlight = PictureBox(1975f, 158f, 2252f, 692f, 3.3f);
             Door.Outside = new Vector3(DoorX, 0, 4.6f);
 
             // The sideboard with the espresso machine, steam rising from the spout.
             var sideboard = Load("CoffeeSideboard");
             if (sideboard != null)
             {
-                Prop("CoffeeSideboard", sideboard, SideboardPos, sideboard.width / SideboardWidth);
+                _sideboard = Prop("CoffeeSideboard", sideboard, SideboardPos, sideboard.width / SideboardWidth);
                 var machineSteam = new GameObject("CoffeeSteam");
                 machineSteam.transform.SetParent(_art, false);
                 machineSteam.transform.position = SideboardPos + Quaternion.Euler(22f, 0, 0) * new Vector3(-0.09f, 1.05f, 0f);
@@ -228,8 +261,8 @@ namespace CozyGame.Lobby
             }
 
             // Floor pillows in front of the TV.
-            Prop("FloorPillowOrange", Load("FloorPillowOrange"), PillowPos[0], PillowPpm);
-            Prop("FloorPillowGreen", Load("FloorPillowGreen"), PillowPos[1], PillowPpm);
+            _pillows[0] = Prop("FloorPillowOrange", Load("FloorPillowOrange"), PillowPos[0], PillowPpm);
+            _pillows[1] = Prop("FloorPillowGreen", Load("FloorPillowGreen"), PillowPos[1], PillowPpm);
 
             // Steam from the mug and the teapot on the coffee table.
             foreach (var (px, py) in new[] { (678f, 714f), (972f, 688f) })
@@ -262,6 +295,7 @@ namespace CozyGame.Lobby
             Tv.ScreenAlpha = 0.82f;
             Tv.Front = new Vector3(3.2f, 0, 2.0f);
             Tv.ScreenWorld = screenPos;
+            Tv.Highlight = PictureBox(1622f, 334f, 1924f, 542f, 3.0f);
         }
 
         // ---------------- Spots ----------------
@@ -281,6 +315,7 @@ namespace CozyGame.Lobby
                 s.Energy = 0.6f; s.Fun = 0.3f; s.Social = 0.5f;
                 s.DurationRange = new Vector2(18f, 40f);
                 s.LookTarget = tvTarget;
+                s.Highlight = PictureBox(px - 118f, 470f, px + 118f, 690f, seatZ);
                 seats.Add(s);
             }
 
@@ -288,9 +323,18 @@ namespace CozyGame.Lobby
             float napX = (X(800f) + X(1040f)) * 0.5f;
             NapSpot = Spot("Sofa nap", SpotKind.Nap, new Vector3(napX, 0, seatZ), 180f, new Vector3(napX, 0, 1.95f), CharacterPose.Sleep, OnPicture(0f, 650f, seatZ).y);
             NapSpot.Energy = 2f;
+            NapSpot.Highlight = PictureBox(682f, 470f, 1218f, 692f, seatZ);
             NapSpot.DurationRange = new Vector2(25f, 45f);
             NapSpot.NapSeats.Add(seats[1]);
             NapSpot.NapSeats.Add(seats[2]);
+            // A floor pillow under the napper's head (head at the left end), there only while someone naps.
+            var headPillow = Prop("NapPillow", Load("FloorPillowOrange"), new Vector3(napX - 0.7f, NapSpot.SeatHeight - 0.12f, seatZ + 0.08f), PillowPpm * 1.1f);
+            if (headPillow != null)
+            {
+                var show = headPillow.gameObject.AddComponent<NapPillow>();
+                show.Spot = NapSpot;
+                headPillow.enabled = false;
+            }
             seats[1].NapParent = NapSpot;
             seats[2].NapParent = NapSpot;
 
@@ -298,20 +342,18 @@ namespace CozyGame.Lobby
             var coffeeAt = SideboardPos + new Vector3(-0.05f, 0, -0.7f);
             var coffee = Spot("Coffee machine", SpotKind.Coffee, coffeeAt, 0f, coffeeAt, CharacterPose.Idle, 0f);
             coffee.Coffee = 2f;
+            coffee.Highlight = _sideboard != null ? SpriteBox(_sideboard) : new Bounds(SideboardPos + Vector3.up * 0.6f, new Vector3(1.3f, 1.2f, 0.1f));
             coffee.DurationRange = new Vector2(3.5f, 5f);
-
-            // Tea at the coffee table (the teapot).
-            var tea = Spot("Teapot", SpotKind.Coffee, new Vector3(-0.1f, 0, 0.8f), 0f, new Vector3(-0.1f, 0, 0.8f), CharacterPose.Idle, 0f);
-            tea.Coffee = 2f;
-            tea.DurationRange = new Vector2(3.5f, 5f);
 
             var window = Spot("Window", SpotKind.Window, new Vector3(1.29f, 0, 2.7f), 0f, new Vector3(1.29f, 0, 2.7f), CharacterPose.Idle, 0f);
             window.Fun = 0.6f;
+            window.Highlight = PictureBox(1188f, 150f, 1400f, 446f, 3.3f);
             window.DurationRange = new Vector2(7f, 14f);
 
             // Watching TV cross-legged on the floor pillows.
-            foreach (var p in PillowPos)
+            for (int i = 0; i < PillowPos.Length; i++)
             {
+                var p = PillowPos[i];
                 var pos = p + new Vector3(0f, 0f, -0.06f);
                 var toTv = tvTarget - pos;
                 float yaw = Mathf.Atan2(toTv.x, toTv.z) * Mathf.Rad2Deg;
@@ -319,6 +361,7 @@ namespace CozyGame.Lobby
                 spot.Fun = 1f; spot.Energy = 0.3f; spot.Social = 0.3f;
                 spot.DurationRange = new Vector2(20f, 40f);
                 spot.LookTarget = tvTarget;
+                spot.Highlight = _pillows[i] != null ? SpriteBox(_pillows[i]) : new Bounds(p + Vector3.up * 0.1f, new Vector3(0.7f, 0.25f, 0.1f));
             }
         }
 
@@ -342,17 +385,19 @@ namespace CozyGame.Lobby
         /// <summary>Every light source in the room, for RoomLighting's light pools and glows.</summary>
         public readonly List<RoomLighting.LightSource> Lights = new();
 
-        void AddLight(Vector3 pos, float radius, float strength, Color glow = default, float glowSize = 0f, bool flicker = false) =>
-            Lights.Add(new RoomLighting.LightSource { Position = pos, Radius = radius, Strength = strength, Glow = glow, GlowSize = glowSize, Flicker = flicker });
+        void AddLight(Vector3 pos, float radius, float strength, Color glow = default, float glowSize = 0f, bool flicker = false, RoomLighting.Kind kind = RoomLighting.Kind.Always) =>
+            Lights.Add(new RoomLighting.LightSource { Position = pos, Radius = radius, Strength = strength, Glow = glow, GlowSize = glowSize, Flicker = flicker, Type = kind });
 
         void BuildLights()
         {
             var warm = new Color(1f, 0.76f, 0.45f, 0.32f);
-            AddLight(OnPicture(345f, 355f, 3.1f), 2.1f, 0.95f, warm, 2.6f);              // floor lamp
-            AddLight(new Vector3(-2.6f, 0.3f, 2.0f), 1.5f, 0.45f);                           // its pool on the floor
+            AddLight(OnPicture(345f, 355f, 3.1f), 2.3f, 1.05f, warm, 2.8f, kind: RoomLighting.Kind.Lamp);   // floor lamp
+            AddLight(new Vector3(-2.6f, 0.3f, 2.0f), 1.8f, 0.55f, kind: RoomLighting.Kind.Lamp);            // its pool on the floor
+            AddLight(new Vector3(-0.6f, 0.4f, 1.6f), 2.6f, 0.35f, kind: RoomLighting.Kind.Lamp);            // the lamp's spill over the sofa
+            AddLight(new Vector3(0.6f, 1.0f, 0.8f), 7.5f, 0.45f, kind: RoomLighting.Kind.Lamp);             // its warm light across the whole room
             AddLight(Tv.ScreenWorld, 1.45f, 0.65f, new Color(0.7f, 0.74f, 1f, 0.16f), 1.8f); // TV
-            AddLight(OnPicture(1300f, 298f, 3.3f), 1.3f, 0.85f);                            // window
-            AddLight(new Vector3(1.4f, 0.05f, 1.9f), 1.0f, 0.3f);                            // window light on the floor
+            AddLight(OnPicture(1300f, 298f, 3.3f), 1.6f, 0.9f, kind: RoomLighting.Kind.Daylight);           // window
+            AddLight(new Vector3(1.4f, 0.05f, 1.9f), 1.6f, 0.45f, kind: RoomLighting.Kind.Daylight);        // window light on the floor
             AddLight(new Vector3(DoorX, 1.1f, 3.3f), 0.7f, 0.2f);                             // door
             AddLight(SideboardPos + new Vector3(0f, 1.0f, 0f), 0.75f, 0.3f);                 // coffee machine
         }
