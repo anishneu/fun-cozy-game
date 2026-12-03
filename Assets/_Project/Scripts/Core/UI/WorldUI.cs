@@ -12,6 +12,16 @@ namespace CozyGame.Core
     {
         static WorldUI _instance;
 
+        // One look for everything that floats over the room: speech is a white pill with dark text,
+        // the "what E does" bubble is the same pill inverted (black, white text), names are small
+        // dark pills with white text. Same radius, same pointer, same type.
+        public static readonly Color SpeechPaper = new(1f, 1f, 1f, 0.96f);
+        public static readonly Color SpeechInk = new(0.08f, 0.08f, 0.1f, 1f);
+        public static readonly Color ActionPaper = new(0.04f, 0.04f, 0.05f, 0.9f);
+        public static readonly Color NamePaper = new(0f, 0f, 0f, 0.5f);
+        public const int PillRadius = 20, SpeechSize = 19;
+        public const float PointerW = 20f, PointerH = 10f;
+
         RectTransform _root;
         readonly List<WorldLabel> _labels = new();
 
@@ -46,12 +56,12 @@ namespace CozyGame.Core
             if (pill)
             {
                 var bg = rt.gameObject.AddComponent<Image>();
-                bg.sprite = slanted ? HudKit.Slant() : SpriteKit.Rounded(16);
+                bg.sprite = slanted ? HudKit.Slant() : SpriteKit.Rounded(12);
                 bg.type = Image.Type.Sliced;
-                bg.color = slanted ? new Color(0.07f, 0.08f, 0.12f, 0.78f) : new Color(0.12f, 0.09f, 0.15f, 0.62f);
+                bg.color = slanted ? new Color(0.07f, 0.08f, 0.12f, 0.78f) : NamePaper;
                 bg.raycastTarget = false;
                 var h = rt.gameObject.AddComponent<HorizontalLayoutGroup>();
-                h.padding = slanted ? new RectOffset(22, 22, 2, 3) : new RectOffset(12, 12, 3, 4);
+                h.padding = slanted ? new RectOffset(22, 22, 2, 3) : new RectOffset(10, 10, 2, 3);
                 h.childControlWidth = h.childControlHeight = true;
                 var fit = rt.gameObject.AddComponent<ContentSizeFitter>();
                 fit.horizontalFit = fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
@@ -78,38 +88,26 @@ namespace CozyGame.Core
 
         WorldLabel MakeBubble(Transform target, Vector3 offset, string text)
         {
-            // A speech bubble: soft cream card with a thin ink outline and a little drop shadow, a
-            // tail pointing down at the speaker, text that wraps at a comfortable width and types
-            // itself out, popping in when it appears.
-            const float maxWidth = 400f;
+            // A speech bubble: a white pill with dark text, a small pointer down at the speaker. The
+            // whole line shows at once (sized to it), fading and rising in a touch.
+            const float maxWidth = 320f;
             var rt = UiKit.Rect("Bubble", _root);
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
             rt.pivot = new Vector2(0.5f, 0f);
 
-            var paper = new Color(1f, 0.98f, 0.94f, 0.98f);
-            var ink = new Color(0.32f, 0.22f, 0.2f, 0.9f);
             var bg = rt.gameObject.AddComponent<Image>();
-            bg.sprite = SpriteKit.Rounded(18);
+            bg.sprite = SpriteKit.Rounded(PillRadius);
             bg.type = Image.Type.Sliced;
-            bg.color = paper;
+            bg.color = SpeechPaper;
             bg.raycastTarget = false;
-            var shadow = rt.gameObject.AddComponent<Shadow>();
-            shadow.effectColor = new Color(0.08f, 0.04f, 0.06f, 0.28f);
-            shadow.effectDistance = new Vector2(0, -5);
             var layout = rt.gameObject.AddComponent<HorizontalLayoutGroup>();
-            layout.padding = new RectOffset(18, 18, 10, 12);
+            layout.padding = new RectOffset(16, 16, 8, 9);
             layout.childControlWidth = layout.childControlHeight = true;
             layout.childForceExpandWidth = layout.childForceExpandHeight = false;
             var fit = rt.gameObject.AddComponent<ContentSizeFitter>();
             fit.horizontalFit = fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            var outline = UiKit.Picture(rt, SpriteKit.RoundedOutline(18, 2), ink, "Outline");
-            outline.type = Image.Type.Sliced;
-            outline.preserveAspect = false;
-            outline.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            outline.rectTransform.Stretch();
-
-            var label = UiKit.Label(rt, text, 21, TextAnchor.MiddleCenter, UiKit.DarkText);
+            var label = UiKit.Label(rt, text, SpeechSize, TextAnchor.MiddleCenter, SpeechInk);
             label.lineSpacing = 1.05f;
             label.horizontalOverflow = HorizontalWrapMode.Overflow;
             float natural = label.preferredWidth;
@@ -118,25 +116,10 @@ namespace CozyGame.Core
             var le = label.gameObject.AddComponent<LayoutElement>();
             le.preferredWidth = Mathf.Min(natural + 2f, maxWidth);
 
-            // the tail: a little triangle under the bubble, outlined like it
-            var tail = UiKit.Rect("Tail", rt);
-            tail.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            tail.anchorMin = tail.anchorMax = new Vector2(0.5f, 0f);
-            tail.pivot = new Vector2(0.5f, 1f);
-            tail.sizeDelta = new Vector2(26, 16);
-            tail.anchoredPosition = new Vector2(0, 3);
-            var tailInk = UiKit.Picture(tail, BubbleTail, ink, "Ink");
-            tailInk.preserveAspect = false;
-            tailInk.rectTransform.Stretch(-2);
-            tailInk.rectTransform.offsetMax = new Vector2(2, 0);
-            var tailFill = UiKit.Picture(tail, BubbleTail, paper, "Fill");
-            tailFill.preserveAspect = false;
-            tailFill.rectTransform.Stretch();
+            AddPointer(rt, SpeechPaper);
 
             rt.gameObject.AddComponent<CanvasGroup>();
-            rt.gameObject.AddComponent<UiPopIn>().Duration = 0.18f;
-            var typer = label.gameObject.AddComponent<UiTypewriter>();
-            typer.Full = text;
+            rt.gameObject.AddComponent<UiPopIn>().Duration = 0.16f;
 
             var wl = new WorldLabel(this, rt, label, target, offset) { IsBubble = true };
             _labels.Add(wl);
@@ -144,15 +127,30 @@ namespace CozyGame.Core
             return wl;
         }
 
+        /// <summary>The bubbles' pointer: a small, even triangle under the pill (tucked 1px up into it, so they join without a seam).</summary>
+        public static RectTransform AddPointer(RectTransform pill, Color color)
+        {
+            var tail = UiKit.Picture(pill, BubbleTail, color, "Pointer");
+            tail.preserveAspect = false;
+            tail.raycastTarget = false;
+            tail.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            var rt = tail.rectTransform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f);
+            rt.pivot = new Vector2(0.5f, 1f);
+            rt.sizeDelta = new Vector2(PointerW, PointerH + 1f);
+            rt.anchoredPosition = new Vector2(0f, 1f);
+            return rt;
+        }
+
         static Sprite _tail;
-        /// <summary>A downward-pointing triangle with a soft tip (the bubble's tail).</summary>
+        /// <summary>A small, even, downward triangle that fills its top row completely.</summary>
         public static Sprite BubbleTail
         {
             get
             {
                 if (_tail != null) return _tail;
-                var p = new Painter(52, 32);
-                p.Polygon(Color.white, new Vector2(0, 32), new Vector2(52, 32), new Vector2(24, 2));
+                var p = new Painter(20, 12);
+                p.Polygon(Color.white, new Vector2(-2, 14), new Vector2(22, 14), new Vector2(10, 0));
                 return _tail = p.ToSprite(new Vector2(0.5f, 1f), 100f);
             }
         }
@@ -250,6 +248,31 @@ namespace CozyGame.Core
                     continue;
                 }
                 UpdateLabel(l, cam);
+            }
+            SpreadBubbles();
+        }
+
+        readonly List<WorldLabel> _bubbles = new();
+        /// <summary>When two people talk at once and their bubbles would overlap, the higher one moves up clear of the lower.</summary>
+        void SpreadBubbles()
+        {
+            _bubbles.Clear();
+            foreach (var l in _labels)
+                if (l.IsBubble && l.Rect != null && l.Rect.gameObject.activeSelf) _bubbles.Add(l);
+            if (_bubbles.Count < 2) return;
+            _bubbles.Sort((a, b) => a.Rect.anchoredPosition.y.CompareTo(b.Rect.anchoredPosition.y));
+            for (int i = 1; i < _bubbles.Count; i++)
+            {
+                var me = _bubbles[i].Rect;
+                for (int j = 0; j < i; j++)
+                {
+                    var other = _bubbles[j].Rect;
+                    var a = me.anchoredPosition; var b = other.anchoredPosition;
+                    var sa = me.rect.size; var sb = other.rect.size;
+                    bool sideBySide = Mathf.Abs(a.x - b.x) < (sa.x + sb.x) * 0.5f + 6f;
+                    float clear = b.y + sb.y + PointerH + 6f;
+                    if (sideBySide && a.y < clear && a.y + sa.y > b.y) me.anchoredPosition = new Vector2(a.x, clear);
+                }
             }
         }
 

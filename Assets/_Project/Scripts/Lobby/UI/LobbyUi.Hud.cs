@@ -294,21 +294,9 @@ namespace CozyGame.Lobby
 
         // ---------------- interact bubble ----------------
 
-        // plain black and white: a near-solid black pill, crisp white text, a small pointer
-        static readonly Color BubbleInk = new(0.04f, 0.04f, 0.05f, 0.9f);
-        const float BubbleTailH = 10f;
-        static Sprite _bubblePointer;
-        /// <summary>A small, even, downward triangle that fills its top row completely (so it joins the pill without a seam).</summary>
-        static Sprite BubblePointer
-        {
-            get
-            {
-                if (_bubblePointer != null) return _bubblePointer;
-                var p = new Painter(20, 12);
-                p.Polygon(Color.white, new Vector2(-2, 14), new Vector2(22, 14), new Vector2(10, 0));
-                return _bubblePointer = p.ToSprite(new Vector2(0.5f, 1f), 100f);
-            }
-        }
+        // the room's bubble look (WorldUI), inverted: a near-solid black pill with white text
+        static Color BubbleInk => WorldUI.ActionPaper;
+        const float BubbleTailH = WorldUI.PointerH;
 
         void BuildBubble()
         {
@@ -316,7 +304,7 @@ namespace CozyGame.Lobby
             _bubbleLayer.Stretch();
             _bubbleLayer.SetSiblingIndex(1);   // just over the player card, under everything else
 
-            var bg = UiKit.Picture(_bubbleLayer, SpriteKit.Rounded(20), BubbleInk, "Bubble");
+            var bg = UiKit.Picture(_bubbleLayer, SpriteKit.Rounded(WorldUI.PillRadius), BubbleInk, "Bubble");
             bg.type = Image.Type.Sliced;
             bg.preserveAspect = false;
             bg.raycastTarget = false;
@@ -325,27 +313,18 @@ namespace CozyGame.Lobby
             _bubbleGroup = bg.gameObject.AddComponent<CanvasGroup>();
             _bubbleGroup.blocksRaycasts = false;
             var row = bg.gameObject.AddComponent<HorizontalLayoutGroup>();
-            row.padding = new RectOffset(20, 20, 8, 9);
+            row.padding = new RectOffset(16, 16, 8, 9);
             row.childAlignment = TextAnchor.MiddleCenter;
             row.childControlWidth = row.childControlHeight = true;
             row.childForceExpandWidth = row.childForceExpandHeight = false;
             var fit = bg.gameObject.AddComponent<ContentSizeFitter>();
             fit.horizontalFit = fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            _bubbleText = UiKit.Label(_bubble, "", 20, TextAnchor.MiddleCenter, Color.white);
+            _bubbleText = UiKit.Label(_bubble, "", WorldUI.SpeechSize, TextAnchor.MiddleCenter, Color.white);
             _bubbleText.fontStyle = FontStyle.Bold;
             _bubbleText.horizontalOverflow = HorizontalWrapMode.Overflow;
 
-            // the pointer tucks 1px up into the pill, so there's no seam between them
-            var tail = UiKit.Picture(_bubble, BubblePointer, BubbleInk, "Pointer");
-            tail.preserveAspect = false;
-            tail.raycastTarget = false;
-            tail.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            _bubbleTail = tail.rectTransform;
-            _bubbleTail.anchorMin = _bubbleTail.anchorMax = new Vector2(0.5f, 0f);
-            _bubbleTail.pivot = new Vector2(0.5f, 1f);
-            _bubbleTail.sizeDelta = new Vector2(20, BubbleTailH + 1f);
-            _bubbleTail.anchoredPosition = new Vector2(0f, 1f);
+            _bubbleTail = WorldUI.AddPointer(_bubble, BubbleInk);
             _bubbleLayer.gameObject.SetActive(false);
         }
 

@@ -75,6 +75,7 @@ Dependencies only point downward: `Kart / NinjaSamurai → MiniGames → Charact
 ## Lobby: the drawing room as a social sim
 
 - **RoomOccupant**: anyone in the room. Handles sitting down at and leaving `ActivitySpot`s, speech bubbles and the name tag.
+- **Room labels** (`WorldUI`): one look for everything floating over the room. Speech is a white pill with dark text and a small pointer (the whole line at once; when two people talk at once the higher bubble moves up clear of the lower); names are small dark pills with white text (the same for everyone); the interact bubble is the same pill inverted (black, white text). They share `PillRadius`, `SpeechSize`, the pointer (`AddPointer` / `BubbleTail`) and the colors.
 - **ActivitySpot**: sofa seats ×3, a Nap spot spanning two seats, armchair, coffee machine, window, TV cushions ×2. Each has a pose, seat height, stay duration, the needs it restores, and a reservation.
 - **NpcFriendBrain**: utility AI over Energy / Fun / Coffee / Social. States: Arriving (through the door) → Deciding → Walking → Using → … → Leaving (out the door). Friends chat with whoever is nearby, react to emotes, and give up their spot when asked (`RequestYield`).
 - **PlayerLobbyController**: movement, E to interact, emotes, and drowsiness (the auto-nap on the sofa clears the seats first).
