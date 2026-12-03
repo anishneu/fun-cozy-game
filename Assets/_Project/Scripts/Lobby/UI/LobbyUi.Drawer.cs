@@ -65,7 +65,11 @@ namespace CozyGame.Lobby
             UiKit.Button(col.transform, "Settings", () => OpenSettings(0), 22, UiKit.ButtonColor, IconKind.Gear).Size(height: 56);
             UiKit.Button(col.transform, "Exit", ConfirmExit, 22, UiKit.ButtonColor, IconKind.Door).Size(height: 56);
             UiKit.Spacer(col.transform);
-            UiKit.Button(col.transform, "Back to the room", CloseMenu, 22, UiKit.AccentColor, IconKind.Home).Size(height: 56);
+            // the credit line where "Back to the room" was (the X and clicking the room close the menu)
+            var credit = UiKit.Label(col.transform, "Designed in Unity by Claude and Gemini", 17, TextAnchor.MiddleCenter, new Color(UiKit.TextColor.r, UiKit.TextColor.g, UiKit.TextColor.b, 0.55f));
+            credit.fontStyle = FontStyle.Italic;
+            credit.raycastTarget = false;
+            credit.Size(height: 30);
         }
 
         // dev / smoke test

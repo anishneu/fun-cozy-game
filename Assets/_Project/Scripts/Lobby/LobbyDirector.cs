@@ -152,6 +152,7 @@ namespace CozyGame.Lobby
         void Awake()
         {
             Instance = this;
+            HudKit.Current = HudKit.Racing;   // the mini-games each set their own HUD theme; the room uses the default
             Config = LobbyConfig.Instance;
             Roster = FriendRoster.Instance;
             if (!Services.TryGet(out _state)) Services.Register(_state = new LobbyState());
