@@ -13,9 +13,11 @@ MonoBehaviour:
   m_Name: Samurai_Charge
   m_EditorClassIdentifier: CozyGame.NinjaSamurai::CozyGame.NinjaSamurai.ChargeSkill
   displayName: Charge
-  description: Rush forward and knock enemies away.
-  cooldown: 7
-  speed: 13
-  duration: 0.45
+  description: Rush and slam everyone in the way. One use; land 3 hits to earn it back.
+  cooldown: 1
+  speed: 18
+  duration: 0.4
   damage: 22
   knockback: 9
+  maxCharges: 1
+  hitsPerCharge: 3

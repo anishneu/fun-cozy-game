@@ -10,6 +10,10 @@ namespace CozyGame.Core
         static Toasts _instance;
 
         RectTransform _stack;
+
+        /// <summary>Set by the mini-games: toasts take the HUD look (slanted ink plates, bold italic)
+        /// and sit a little lower, clear of the top HUD.</summary>
+        public static bool GameStyle;
         readonly List<(GameObject go, float until)> _items = new();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -33,10 +37,28 @@ namespace CozyGame.Core
 
         void Add(string text, float seconds, Color color, IconKind icon)
         {
-            var pill = UiKit.Pill(_stack, text, new Color(0.14f, 0.1f, 0.18f, 0.9f), icon, 26, color);
-            pill.gameObject.AddComponent<CanvasGroup>();
-            pill.gameObject.AddComponent<UiPopIn>();
-            _items.Add((pill.gameObject, Time.unscaledTime + seconds));
+            Audio.Play(Sfx.Toast);
+            _stack.anchoredPosition = new Vector2(0, GameStyle ? -178 : -110);
+            GameObject go;
+            if (GameStyle)
+            {
+                var plate = HudKit.Plate(_stack, "Toast", HudKit.Ink);
+                var row = plate.gameObject.AddComponent<HorizontalLayoutGroup>();
+                row.padding = new RectOffset(34, 34, 6, 6);
+                row.spacing = 10;
+                row.childAlignment = TextAnchor.MiddleCenter;
+                row.childControlWidth = row.childControlHeight = true;
+                row.childForceExpandWidth = row.childForceExpandHeight = false;
+                if (icon != IconKind.None) UiKit.Icon(plate.transform, icon, 26, color);
+                HudKit.Text(plate.transform, text, 24, TextAnchor.MiddleCenter, color == UiKit.TextColor ? HudKit.Paper : color);
+                var fit = plate.gameObject.AddComponent<ContentSizeFitter>();
+                fit.horizontalFit = fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+                go = plate.gameObject;
+            }
+            else go = UiKit.Pill(_stack, text, new Color(0.14f, 0.1f, 0.18f, 0.9f), icon, 26, color).gameObject;
+            go.AddComponent<CanvasGroup>();
+            go.AddComponent<UiPopIn>();
+            _items.Add((go, Time.unscaledTime + seconds));
             while (_items.Count > 4) { Destroy(_items[0].go); _items.RemoveAt(0); }
         }
 

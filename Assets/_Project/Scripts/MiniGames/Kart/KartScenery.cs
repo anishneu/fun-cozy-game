@@ -224,23 +224,12 @@ namespace CozyGame.Kart
         {
             var parent = new GameObject("Curbs").transform;
             parent.SetParent(s, false);
-            for (int i = 0; i < track.Count; i++)
-            {
-                // Only where the track bends.
-                float bend = Vector3.Angle(track.Tangent(i - 3), track.Tangent(i + 3));
-                if (bend < 14f) continue;
-                var a = track.Point(i);
-                var b = track.Point(i + 1);
-                var rot = Quaternion.LookRotation(b - a);
-                var right = track.Right(i);
-                var color = i % 2 == 0 ? new Color(0.92f, 0.28f, 0.26f) : Color.white;
-                foreach (float side in new[] { -1f, 1f })
-                {
-                    var c = MaterialKit.Box("Curb", parent, (a + b) * 0.5f + right * side * (track.HalfWidth - 0.45f) + Vector3.up * 0.035f,
-                        new Vector3(0.9f, 0.05f, (b - a).magnitude * 1.02f), color, false);
-                    c.transform.rotation = rot;
-                }
-            }
+            var colors = new[] { new Color(0.92f, 0.28f, 0.26f), Color.white };
+            // only where the track bends; a continuous red / white strip on both edges
+            int ColorOf(int i) => Vector3.Angle(track.Tangent(i - 3), track.Tangent(i + 3)) < 14f ? -1 : i % 2;
+            float h = track.HalfWidth;
+            track.Ribbon(parent, "Curb", -h, -(h - 0.9f), 0.04f, 0f, ColorOf, colors, false);
+            track.Ribbon(parent, "Curb", h - 0.9f, h, 0.04f, 0f, ColorOf, colors, false);
         }
 
         static void Grandstand(Transform s, KartTrack track, System.Random rng)

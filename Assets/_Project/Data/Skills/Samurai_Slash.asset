@@ -13,10 +13,13 @@ MonoBehaviour:
   m_Name: Samurai_Slash
   m_EditorClassIdentifier: CozyGame.NinjaSamurai::CozyGame.NinjaSamurai.MeleeSkill
   displayName: Slash
-  description: Heavy katana swing.
-  cooldown: 0.9
-  damage: 26
-  range: 2.2
-  arc: 110
+  description: Heavy katana swing at the enemy in front.
+  cooldown: 0.7
+  damage: 24
+  range: 2.3
+  arc: 140
   knockback: 6
   cageDamage: 0
+  lunge: 1.2
+  maxCharges: 0
+  hitsPerCharge: 3

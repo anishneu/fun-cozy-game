@@ -17,3 +17,5 @@ MonoBehaviour:
   cooldown: 14
   radius: 4.5
   duration: 6
+  maxCharges: 0
+  hitsPerCharge: 3

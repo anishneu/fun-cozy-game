@@ -9,7 +9,7 @@ namespace CozyGame.Lobby
     /// Naps curled up in the sunbeam or on the rug, hops onto the windowsill to watch the weather,
     /// eats, grooms, and follows you for a while after you pet it. Press E nearby to pet.
     /// </summary>
-    public sealed class LobbyCat : MonoBehaviour, IInteractable
+    public sealed class LobbyCat : MonoBehaviour, IInteractable, IHighlight
     {
         enum State { Deciding, Walking, Napping, Grooming, Sill, Eating, Following }
 
@@ -299,6 +299,8 @@ namespace CozyGame.Lobby
 
         public string Prompt(RoomOccupant who) => _state == State.Napping ? $"Pet {CatName} (sleeping)" : $"Pet {CatName}";
         public Vector3 InteractPosition => transform.position;
+        public Bounds HighlightBounds => _sprite != null ? _sprite.bounds : new Bounds(transform.position + Vector3.up * 0.2f, new Vector3(0.5f, 0.4f, 0.1f));
+        public bool IsCreature => true;
         public float InteractRadius => 1.2f;
         public bool CanInteract(RoomOccupant who) => who.Spot == null && !_onSill && _hopT < 0f;
 
@@ -306,6 +308,8 @@ namespace CozyGame.Lobby
         {
             who.Motor.FaceNow(transform.position - who.transform.position);
             who.Anim.PlayOneShot(CharacterPose.Wave, 1f);
+            Audio.Play(_state == State.Napping ? Sfx.Purr : Sfx.Meow);
+            if (_state != State.Napping) Audio.Play(Sfx.Purr, 0.7f);
             for (int i = 0; i < 3; i++)
                 WorldUI.Instance.Float(transform, new Vector3(Random.Range(-0.2f, 0.2f), 0.45f + i * 0.08f, 0), IconKind.Heart, UiKit.RoseColor, 1.2f + i * 0.2f, 28f);
             WorldUI.Instance.Say(transform, Vector3.up * 0.7f, _state == State.Napping ? "prrr... zz" : "prrrrr~", 2f);

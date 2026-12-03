@@ -43,6 +43,73 @@ namespace CozyGame.Core
 
             yield return new WaitForSecondsRealtime(0.5f); // let the Bootstrap scene start its first load
             yield return WaitIdle(loader);
+
+            // Key test ("-cozyKeyTest"): play the dojo yourself and press 1-4 and Space on a virtual keyboard, near an enemy, with screenshots.
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-cozyKeyTest") >= 0)
+            {
+                DevFlags.Autopilot = false;
+                if (!profiles.HasProfile) profiles.Save(PlayerProfile.CreateNew("Smokey"));
+                var req = new MatchRequest { game = MiniGame.NinjaSamurai, localTeam = Team.Ninja, skipMenu = true };
+                req.participants.Add(Participant.FromProfile(profiles.Current));
+                yield return Visit(loader, SceneId.NinjaSamurai, req, 1f, 6f);
+                var ins = UnityEngine.InputSystem.InputSystem.settings;
+                ins.backgroundBehavior = UnityEngine.InputSystem.InputSettings.BackgroundBehavior.IgnoreFocus;
+                ins.editorInputBehaviorInPlayMode = UnityEngine.InputSystem.InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+                var kb = UnityEngine.InputSystem.Keyboard.current ?? UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Keyboard>();
+                var match = GameObject.Find("NinjaSamuraiMatch");
+                // Combat check: stand near a samurai (bots paused), use each move, and photograph it.
+                void Setup(float dist) { if (match != null) match.SendMessage("DevFaceEnemy", dist, SendMessageOptions.DontRequireReceiver); }
+                IEnumerator Press(UnityEngine.InputSystem.Key key, string shot, float shotDelay)
+                {
+                    UnityEngine.InputSystem.InputSystem.QueueStateEvent(kb, new UnityEngine.InputSystem.LowLevel.KeyboardState(key));
+                    yield return null;
+                    yield return null;
+                    UnityEngine.InputSystem.InputSystem.QueueStateEvent(kb, new UnityEngine.InputSystem.LowLevel.KeyboardState());
+                    if (shot != null)
+                    {
+                        yield return new WaitForSecondsRealtime(shotDelay);
+                        yield return Shot(shot);
+                    }
+                    yield return new WaitForSecondsRealtime(0.5f);
+                    Debug.Log($"[Smoke] pressed {key}, scene now {UnityEngine.SceneManagement.SceneManager.GetActiveScene().name}");
+                }
+                Setup(2.2f); yield return new WaitForSecondsRealtime(0.4f);
+                yield return Shot("k0_target");
+                yield return Press(UnityEngine.InputSystem.Key.Digit1, "k1_strike", 0.05f);
+                Setup(2.2f); yield return new WaitForSecondsRealtime(0.3f);
+                yield return Press(UnityEngine.InputSystem.Key.Digit1, null, 0f);
+                Setup(7f); yield return new WaitForSecondsRealtime(0.3f);
+                yield return Press(UnityEngine.InputSystem.Key.Digit2, "k2_shuriken", 0.12f);
+                Setup(7f); yield return new WaitForSecondsRealtime(0.3f);
+                yield return Press(UnityEngine.InputSystem.Key.Digit3, "k3_dash", 0.12f);
+                yield return Press(UnityEngine.InputSystem.Key.Digit3, "k3b_dash_empty", 0.3f);
+                yield return Press(UnityEngine.InputSystem.Key.Digit4, null, 0f);
+                yield return Press(UnityEngine.InputSystem.Key.Space, "k5_dodge", 0.08f);
+                // land a few strikes to earn the dash back
+                for (int n = 0; n < 3; n++)
+                {
+                    Setup(2f); yield return new WaitForSecondsRealtime(0.25f);
+                    yield return Press(UnityEngine.InputSystem.Key.Digit1, n == 2 ? "k6_combo" : null, 0.05f);
+                }
+                yield return Shot("k7_hud");
+                // the ultimate, the overview (markers, bushes, onigiri), the knockout screen
+                Setup(3f); yield return new WaitForSecondsRealtime(0.3f);
+                if (match != null) match.SendMessage("DevFullUlt", SendMessageOptions.DontRequireReceiver);
+                yield return new WaitForSecondsRealtime(0.2f);
+                yield return Shot("k8_ult_ready");
+                yield return Press(UnityEngine.InputSystem.Key.R, "k8b_ult", 0.3f);
+                if (match != null) match.SendMessage("DevOverview", SendMessageOptions.DontRequireReceiver);
+                yield return new WaitForSecondsRealtime(0.6f);
+                yield return Shot("k9_overview");
+                if (match != null) match.SendMessage("DevKnockOut", SendMessageOptions.DontRequireReceiver);
+                yield return new WaitForSecondsRealtime(1f);
+                yield return Shot("k10_ko");
+                Debug.Log($"[Smoke] DONE errors={_errors} keys");
+#if UNITY_EDITOR
+                UnityEditor.EditorApplication.Exit(_errors == 0 ? 0 : 1);
+#endif
+                yield break;
+            }
             yield return Visit(loader, SceneId.CharacterCreator, null, 1f, 3f);
             yield return Shot("1_creator");
 
@@ -50,6 +117,34 @@ namespace CozyGame.Core
 
             yield return Visit(loader, SceneId.Lobby, null, 4f, 6f);
             yield return Shot("2_lobby_sunny");
+            // Mood tour ("-cozyMoodTour"): every time of day in every weather, one screenshot each.
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-cozyMoodTour") >= 0)
+            {
+                foreach (var (ev, tag) in new[] { (0.3f, "day"), (0.6f, "dusk"), (1f, "night") })
+                    foreach (var w in new[] { "Sunny", "Cloudy", "Rainy", "Windy", "Snowy" })
+                    {
+                        foreach (var mb in FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
+                            if (mb.GetType().Name == "LobbyDirector") mb.SendMessage("SmokeMood", ev.ToString(System.Globalization.CultureInfo.InvariantCulture) + "," + w, SendMessageOptions.DontRequireReceiver);
+                        yield return new WaitForSecondsRealtime(1.2f);
+                        yield return Shot("mood_" + tag + "_" + w.ToLowerInvariant());
+                    }
+                foreach (var (ev, tag) in new[] { (0.3f, "day"), (1f, "night") })
+                {
+                    foreach (var mb in FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
+                        if (mb.GetType().Name == "LobbyDirector") mb.SendMessage("SmokeMood", ev.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",Sunny");
+                    yield return new WaitForSecondsRealtime(1f);
+                    yield return Shot("mood_" + tag + "_lampauto");
+                    foreach (var mb in FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
+                        if (mb.GetType().Name == "LobbyDirector") mb.SendMessage("SmokeLamp");
+                    yield return new WaitForSecondsRealtime(1.5f);
+                    yield return Shot("mood_" + tag + "_lampswitched");
+                }
+                Debug.Log($"[Smoke] DONE errors={_errors} mood");
+#if UNITY_EDITOR
+                UnityEditor.EditorApplication.Exit(_errors == 0 ? 0 : 1);
+#endif
+                yield break;
+            }
             // Soak run ("-cozySoak <seconds>"): leave the lobby running fast for a long time, checked by
             // LobbyDiagnostics, with a screenshot every 20 seconds, then report and exit.
             var argv = System.Environment.GetCommandLineArgs();
@@ -99,6 +194,16 @@ namespace CozyGame.Core
             kart.participants.Add(Participant.FromProfile(profiles.Current));
             int before = _results;
             yield return Visit(loader, SceneId.Kart, kart, 4f, 0f);
+            // the game's own menu, its garage and settings, then Start game
+            yield return new WaitForSecondsRealtime(0.8f);
+            yield return Shot("4m_kart_menu");
+            MenuPage("garage");
+            yield return new WaitForSecondsRealtime(0.8f);
+            yield return Shot("4g_kart_garage");
+            MenuPage("settings");
+            yield return new WaitForSecondsRealtime(0.6f);
+            yield return Shot("4s_kart_settings");
+            MenuPage("start");
             yield return new WaitForSecondsRealtime(0.4f);
             yield return Shot("4a_kart_grid");
             yield return new WaitForSecondsRealtime(4f);
@@ -106,12 +211,26 @@ namespace CozyGame.Core
             yield return WaitFor(() => _results > before, 150f);
             yield return new WaitForSecondsRealtime(0.5f);
             yield return Shot("5_kart_results");
+            yield return new WaitForSecondsRealtime(2f);
+            yield return Shot("5a_kart_cruising");   // the karts drive on behind the results
+            // Menu: back to the game's own menu
+            GameObject.Find("Button: Menu")?.GetComponent<UnityEngine.UI.Button>()?.onClick.Invoke();
+            yield return new WaitForSecondsRealtime(0.5f);
+            yield return WaitIdle(loader);
+            yield return new WaitForSecondsRealtime(1f);
+            yield return Shot("5b_kart_back_to_menu");
             Debug.Log($"[Smoke] Kart results reached: {_results > before}");
 
             var nvs = new MatchRequest { game = MiniGame.NinjaSamurai, localTeam = Team.Ninja };
             nvs.participants.Add(Participant.FromProfile(profiles.Current));
             before = _results;
             yield return Visit(loader, SceneId.NinjaSamurai, nvs, 4f, 0f);
+            yield return new WaitForSecondsRealtime(0.8f);
+            yield return Shot("6m_crown_menu");
+            MenuPage("sides");
+            yield return new WaitForSecondsRealtime(0.6f);
+            yield return Shot("6s_crown_sides");
+            MenuPage("ninja");
             yield return new WaitForSecondsRealtime(4f);
             yield return Shot("6_dojo");
             yield return WaitFor(() => _results > before, 150f);
@@ -123,12 +242,49 @@ namespace CozyGame.Core
             yield return Visit(loader, SceneId.Lobby, back, 4f, 3f);
             yield return Shot("8_lobby_return");
 
+            // the lobby's windows: game night, profile (customize / settings / controls), drawer, friends, exit
+            foreach (var ui in new[] { "tv", "hover", "profile", "settings", "controls", "room", "audio", "general", "crop", "cropsave", "gi", "drawer", "friends", "exit", "bubble", "whoshere" })
+            {
+                foreach (var mb in FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
+                    if (mb.GetType().Name == "LobbyDirector") mb.SendMessage("SmokeUi", ui, SendMessageOptions.DontRequireReceiver);
+                yield return new WaitForSecondsRealtime(ui == "bubble" ? 2.5f : 0.6f);
+                yield return Shot("9_ui_" + ui, 0f);
+            }
+
+            // standing next to things: the highlight frames them, the prompt sits right by them
+            foreach (var spot in new[] { "focuscoffee", "focusseat", "focuswindow", "focustv", "focusfriend" })
+            {
+                foreach (var mb in FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
+                    if (mb.GetType().Name == "LobbyDirector") mb.SendMessage("SmokeUi", spot, SendMessageOptions.DontRequireReceiver);
+                yield return new WaitForSecondsRealtime(2.5f);   // the camera follows you over
+                yield return Shot("9_" + spot, null, true);
+            }
+
+            // the loading screen with each logo
+            var loading = FindFirstObjectByType<LoadingScreen>();
+            if (loading != null)
+                foreach (var sc in new[] { SceneId.Lobby, SceneId.Kart, SceneId.NinjaSamurai })
+                {
+                    yield return loading.Show(null, sc);
+                    yield return new WaitForSecondsRealtime(0.3f);
+                    yield return Shot("10_loading_" + sc, 0f);
+                    yield return loading.Hide();
+                }
+
             bool ok = _errors == 0 && _results >= 2;
             Debug.Log($"[Smoke] DONE errors={_errors} results={_results} => {(ok ? "PASS" : "FAIL")}");
             Time.timeScale = 1f;
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.Exit(ok ? 0 : 1);
 #endif
+        }
+
+        /// <summary>Open a page of a game's own menu (or "start") through SendMessage (Core can't see MiniGames).</summary>
+        static void MenuPage(string page)
+        {
+            var menu = GameObject.Find("[GameMenu]");
+            if (menu != null) menu.SendMessage("DevPage", page, SendMessageOptions.DontRequireReceiver);
+            else Debug.LogWarning("[Smoke] No game menu for " + page);
         }
 
         IEnumerator Visit(SceneLoader loader, SceneId scene, object payload, float timeScale, float realSeconds)
@@ -153,7 +309,7 @@ namespace CozyGame.Core
         }
 
         /// <summary>Renders Camera.main (+ overlay UI) to a PNG when "-cozyShots &lt;folder&gt;" is passed.</summary>
-        IEnumerator Shot(string name, float? cameraX = null)
+        IEnumerator Shot(string name, float? cameraX = null, bool shotSizedFrame = false)
         {
             var args = System.Environment.GetCommandLineArgs();
             int i = System.Array.IndexOf(args, "-cozyShots");
@@ -161,11 +317,22 @@ namespace CozyGame.Core
             yield return null; // (WaitForEndOfFrame never fires in batch mode)
             var cam = Camera.main;
             if (cam == null) yield break;
+            const int W = 1600, H = 900;
+            var rt = new RenderTexture(W, H, 24);
+            // one frame at the shot's shape first: the camera's aspect, its clamps and the HUD
+            // that follows the world (the interact highlight) all match the picture
+            if (shotSizedFrame)
+            {
+                var before = cam.targetTexture;
+                cam.targetTexture = rt;
+                yield return null;
+                if (cam == null) { rt.Release(); yield break; }
+                cam.targetTexture = before;
+                cam.aspect = W / (float)H;
+            }
             if (cameraX.HasValue) { var p = cam.transform.position; cam.transform.position = new Vector3(cameraX.Value, p.y, p.z); }
             WorldUI.Instance?.UpdateLabels();   // labels follow this frame's positions
 
-            const int W = 1600, H = 900;
-            var rt = new RenderTexture(W, H, 24);
             var canvases = FindObjectsByType<Canvas>(FindObjectsSortMode.None);
             var modes = new RenderMode[canvases.Length];
             for (int c = 0; c < canvases.Length; c++)
@@ -181,6 +348,7 @@ namespace CozyGame.Core
             cam.targetTexture = rt;
             cam.Render();
             cam.targetTexture = prev;
+            cam.ResetAspect();
             for (int c = 0; c < canvases.Length; c++)
                 if (canvases[c] != null && canvases[c].isRootCanvas) canvases[c].renderMode = modes[c];
 

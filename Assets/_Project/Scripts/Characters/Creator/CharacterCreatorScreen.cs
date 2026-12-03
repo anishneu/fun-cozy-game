@@ -24,6 +24,7 @@ namespace CozyGame.Characters
 
         void Awake()
         {
+            Audio.PlayMusic(MusicTrack.Lobby);
             var profiles = Services.Get<ProfileService>();
             var opts = CharacterOptions.Instance;
             _look = profiles.HasProfile ? profiles.Current.appearance.Clone() : opts.Randomize(_rng);
@@ -235,7 +236,12 @@ namespace CozyGame.Characters
             Swatches(look.transform, "Hoodie color", opts.ClothesColors, c => _look.clothesTop = c, true);
             Swatches(look.transform, "Pants color", opts.ClothesColors, c => _look.clothesBottom = c, true);
 
-            UiKit.Spacer(stack.transform);
+            // the Cozy Central logo fills the space above the buttons
+            var logoSpace = UiKit.Rect("LogoSpace", stack.transform);
+            var le = logoSpace.gameObject.AddComponent<LayoutElement>();
+            le.flexibleHeight = 1f;
+            le.minHeight = 0f;
+            Logos.Fill(logoSpace, Logos.CozyCentral, 8f);
 
             var row = UiKit.HStack(stack.transform, "Buttons", 12);
             row.childForceExpandWidth = true;
@@ -246,7 +252,9 @@ namespace CozyGame.Characters
             // Preview controls (right side, under the character).
             var tools = UiKit.HStack(canvas.transform, "PreviewTools", 12, 0, TextAnchor.MiddleCenter);
             tools.GetComponent<RectTransform>().Place(new Vector2(0.75f, 0.05f), new Vector2(820, 64), new Vector2(0.5f, 0f));
-            UiKit.Button(tools.transform, "", () => Turn(-1), 24, null, IconKind.Play).Size(64, 60).transform.localRotation = Quaternion.Euler(0, 0, 180);
+            var left = UiKit.Button(tools.transform, "", () => Turn(-1), 24, null, IconKind.Play);
+            left.Size(64, 60);
+            left.transform.Find("Face/Content/Chip/Icon Play").localRotation = Quaternion.Euler(0, 0, 180);   // pointing left
             UiKit.Button(tools.transform, "Wave", () => _anim.PlayOneShot(CharacterPose.Wave, 1.6f), 22, null, IconKind.Hand).Size(150, 60);
             UiKit.Button(tools.transform, "Cheer", () => _anim.PlayOneShot(CharacterPose.Cheer, 1.2f), 22, null, IconKind.Star).Size(150, 60);
             UiKit.Button(tools.transform, "Dance", () => _anim.PlayOneShot(CharacterPose.Dance, 2.5f), 22, null, IconKind.Heart).Size(150, 60);
@@ -278,13 +286,11 @@ namespace CozyGame.Characters
                 var gender = g;
                 var btn = UiKit.Button(row.transform, g.ToString(), () => { opts.SetGender(_look, gender); Refresh(true); }, 22);
                 btn.Size(width: 158, height: 42);
-                var img = btn.GetComponent<Image>();
-                var text = btn.GetComponentInChildren<Text>();
                 _labelUpdaters.Add(() =>
                 {
+                    // the chosen one is a cream (primary) button, the other a teal one
                     bool on = CharacterOptions.GenderOf(_look) == gender;
-                    img.color = on ? UiKit.AccentColor : UiKit.ButtonColor;
-                    text.color = on ? UiKit.DarkText : UiKit.TextColor;
+                    UiKit.SetButtonStyle(btn, on ? UiKit.AccentColor : UiKit.ButtonColor);
                 });
             }
         }

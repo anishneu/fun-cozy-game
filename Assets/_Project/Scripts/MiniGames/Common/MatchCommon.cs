@@ -43,7 +43,12 @@ namespace CozyGame.MiniGames
         };
     }
 
-    /// <summary>End-of-match window: headline, ranked rows with portraits, confetti on a win, and "Back to the lobby".</summary>
+    /// <summary>
+    /// End of a match, in the mini-games' HUD style: a dimmed screen with speed lines, a big slanted
+    /// headline with the reason under it, one slanted row per player (rank diamond, portrait, name,
+    /// result; yours in the accent color), confetti on a win, and "Play again" / "Menu" (the game's own
+    /// menu, where Back to lobby is).
+    /// </summary>
     public static class ResultsScreen
     {
         public static void Show(MatchResult result, Transform parent)
@@ -53,47 +58,92 @@ namespace CozyGame.MiniGames
             Debug.Log("[Results] " + result.headline + "\n" + string.Join("\n", result.lines));
 
             var canvas = UiKit.CreateCanvas("Results", 100, parent);
-            var stack = UiKit.Window(canvas.transform, result.headline, new Vector2(1000, 860), out _, result.localWon ? IconKind.Trophy : IconKind.Star);
-            if (!string.IsNullOrEmpty(result.subtitle))
-                UiKit.Label(stack.transform, result.subtitle, 26, TextAnchor.MiddleCenter, UiKit.MutedText).Size(height: 36);
+            var accent = result.localWon ? HudKit.Gold : HudKit.Hot;
+            HudKit.Backdrop(canvas.transform, accent);
 
+            var root = UiKit.Rect("Results", canvas.transform);
+            root.Place(new Vector2(0.5f, 0.5f), new Vector2(1240, 900));
+            root.gameObject.AddComponent<CanvasGroup>();
+            root.gameObject.AddComponent<UiPopIn>();
+
+            // headline: a slanted ink plate with the title, a thick accent stripe under it
+            var head = HudKit.Plate(root, "Headline", HudKit.InkSolid);
+            head.rectTransform.Place(new Vector2(0f, 1f), new Vector2(980, 118), new Vector2(0f, 1f), new Vector2(40, -10));
+            HudKit.Stripe(head.rectTransform, accent, 14f, new Vector2(-18f, -12f));
+            var ht = HudKit.Text(head.transform, result.headline.ToUpperInvariant(), 58, TextAnchor.MiddleLeft, HudKit.Paper);
+            ht.rectTransform.Stretch(); ht.rectTransform.offsetMin = new Vector2(60, 0);
+            var icon = UiKit.Icon(head.transform, result.localWon ? IconKind.Trophy : IconKind.Star, 64, accent);
+            icon.rectTransform.Place(new Vector2(1f, 0.5f), new Vector2(64, 64), new Vector2(1f, 0.5f), new Vector2(-46, 0));
+            icon.GetComponent<LayoutElement>().ignoreLayout = true;
+            if (!string.IsNullOrEmpty(result.subtitle))
+            {
+                var sub = HudKit.Text(root, result.subtitle, 26, TextAnchor.MiddleLeft, HudKit.PaperDim);
+                sub.rectTransform.Place(new Vector2(0f, 1f), new Vector2(1000, 40), new Vector2(0f, 1f), new Vector2(70, -150));
+            }
+
+            var list = UiKit.VStack(root, "Rows", 10, 0, TextAnchor.UpperLeft);
+            list.childForceExpandWidth = false;
+            list.GetComponent<RectTransform>().Place(new Vector2(0f, 1f), new Vector2(1160, 560), new Vector2(0f, 1f), new Vector2(30, -205));
             if (result.rows.Count > 0)
             {
-                foreach (var row in result.rows) Row(stack.transform, row);
+                for (int i = 0; i < result.rows.Count; i++) Row(list.transform, result.rows[i], i);
             }
             else
             {
-                foreach (var line in result.lines) UiKit.Label(stack.transform, line, 26, TextAnchor.MiddleLeft).Size(height: 38);
+                foreach (var line in result.lines) HudKit.Text(list.transform, line, 26, TextAnchor.MiddleLeft, HudKit.Paper).Size(width: 1100, height: 38);
             }
 
-            UiKit.Spacer(stack.transform);
-            var back = UiKit.Button(stack.transform, "Back to the lobby", () =>
-                Services.Get<SceneLoader>().Load(SceneId.Lobby, result, "Heading home..."), 30, UiKit.AccentColor, IconKind.Home);
-            back.GetComponentInChildren<Text>().color = UiKit.DarkText;
-            back.Size(height: 74);
+            // Play again (same players, same teams) or head home.
+            var loader = Services.Get<SceneLoader>();
+            var again = loader.Payload as MatchRequest;
+            var scene = loader.CurrentScene;
+            var buttons = UiKit.HStack(root, "Buttons", 24, 0, TextAnchor.MiddleRight);
+            buttons.childForceExpandWidth = false;
+            buttons.GetComponent<RectTransform>().Place(new Vector2(1f, 0f), new Vector2(900, 84), new Vector2(1f, 0f), new Vector2(-30, 10));
+            if (scene.HasValue)
+                HudKit.Button(buttons.transform, "Play again", () =>
+                {
+                    if (again != null) again.skipMenu = true;
+                    loader.Load(scene.Value, again, "Setting up another round...");
+                }, true, IconKind.Play, 30).Size(360, 78);
+            if (scene.HasValue)
+                HudKit.Button(buttons.transform, "Menu", () =>
+                {
+                    var menu = again ?? new MatchRequest { game = result.game };
+                    menu.skipMenu = false;
+                    menu.lastResult = result;
+                    loader.Load(scene.Value, menu, "Back to the menu...");
+                }, false, IconKind.Home, 30).Size(280, 78);
+            else
+                HudKit.Button(buttons.transform, "Lobby", () => loader.Load(SceneId.Lobby, result, "Heading home..."), true, IconKind.Home, 30).Size(280, 78);
 
             if (result.localWon) canvas.gameObject.AddComponent<UiConfetti>();
+            Audio.Play(result.localWon ? Sfx.Win : Sfx.Lose, 1f, 1f, 0f);
         }
 
-        static void Row(Transform parent, ResultRow r)
+        static void Row(Transform parent, ResultRow r, int index)
         {
-            var bg = UiKit.Panel(parent, "Row", r.isLocal ? new Color(0.5f, 0.36f, 0.4f, 1f) : UiKit.PanelLight, false, 18);
-            bg.Size(height: 74);
-            var h = UiKit.HStack(bg.transform, "H", 16, 0, TextAnchor.MiddleLeft);
-            h.padding = new RectOffset(14, 22, 6, 6);
-            h.GetComponent<RectTransform>().Stretch();
+            // rows step right along the slant, like a stack of cards
+            var holder = UiKit.Rect("Row", parent);
+            holder.gameObject.AddComponent<LayoutElement>().preferredHeight = 70;
+            holder.GetComponent<LayoutElement>().preferredWidth = 1100;
+            var plate = HudKit.Plate(holder, "Plate", r.isLocal ? HudKit.Hot : HudKit.Ink);
+            plate.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(1040, 66), new Vector2(0f, 0.5f), new Vector2(index * 9f, 0));
+            var ink = r.isLocal ? HudKit.InkSolid : HudKit.Paper;
 
-            var badge = UiKit.Picture(h.transform, SpriteKit.InkCircle, MatchSetup.RankColor(r.rank), "Rank");
-            badge.Size(54, 54);
-            var num = UiKit.Label(badge.transform, r.rank > 0 ? r.rank.ToString() : "-", 26, TextAnchor.MiddleCenter, r.rank is >= 1 and <= 3 ? UiKit.DarkText : UiKit.TextColor);
-            num.fontStyle = FontStyle.Bold;
+            var dia = UiKit.Picture(plate.transform, HudKit.Diamond, r.rank >= 1 && r.rank <= 3 ? MatchSetup.RankColor(r.rank) : HudKit.PaperFaint, "Rank");
+            dia.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(58, 58), new Vector2(0.5f, 0.5f), new Vector2(58, 0));
+            var num = HudKit.Text(dia.transform, r.rank > 0 ? r.rank.ToString() : "-", 26, TextAnchor.MiddleCenter, r.rank is >= 1 and <= 3 ? HudKit.InkSolid : HudKit.Paper, false);
             num.rectTransform.Stretch();
 
-            CharacterPortrait.Create(h.transform, r.appearance, 58);
-            var name = UiKit.Label(h.transform, r.isLocal ? r.name + "  (you)" : r.name, 28, TextAnchor.MiddleLeft, r.isLocal ? UiKit.AccentColor : UiKit.TextColor);
-            name.fontStyle = FontStyle.Bold;
-            name.Size(flexWidth: 1);
-            UiKit.Label(h.transform, r.detail, 26, TextAnchor.MiddleRight, UiKit.TextColor).Size(width: 300);
+            var portrait = CharacterPortrait.Create(plate.transform, r.appearance, 54, new Color(0.86f, 0.9f, 0.95f));
+            portrait.Place(new Vector2(0f, 0.5f), new Vector2(54, 54), new Vector2(0.5f, 0.5f), new Vector2(128, 0));
+            HudKit.RingOver(portrait, r.team == Team.Samurai ? HudKit.SamuraiRed : r.team == Team.Ninja ? HudKit.NinjaBlue : HudKit.Paper);
+
+            var name = HudKit.Text(plate.transform, r.isLocal ? r.name + "   YOU" : r.name, 28, TextAnchor.MiddleLeft, ink, !r.isLocal);
+            name.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(560, 50), new Vector2(0f, 0.5f), new Vector2(172, 0));
+            var detail = HudKit.Text(plate.transform, r.detail, 24, TextAnchor.MiddleRight, r.isLocal ? HudKit.InkSolid : HudKit.PaperDim, false);
+            detail.rectTransform.Place(new Vector2(1f, 0.5f), new Vector2(330, 50), new Vector2(1f, 0.5f), new Vector2(-50, 0));
         }
     }
 
@@ -177,20 +227,38 @@ namespace CozyGame.MiniGames
 
         void Open()
         {
-            var stack = UiKit.Window(_canvas.transform, "Paused", new Vector2(560, 420), out _window, IconKind.Moon);
+            var back = HudKit.Backdrop(_canvas.transform, HudKit.Hot);
+            _window = back.gameObject;
             GameInput.GameplayBlockers++;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
-            var resume = UiKit.Button(stack.transform, "Resume", Close, 26, UiKit.AccentColor, IconKind.Play);
-            resume.GetComponentInChildren<Text>().color = UiKit.DarkText;
-            resume.Size(height: 68);
-            UiKit.Button(stack.transform, "Leave match", () =>
+            var col = UiKit.Rect("Menu", back);
+            col.Place(new Vector2(0.5f, 0.5f), new Vector2(560, 360));
+            col.gameObject.AddComponent<CanvasGroup>();
+            col.gameObject.AddComponent<UiPopIn>();
+            var title = HudKit.Plate(col, "Title", HudKit.InkSolid);
+            title.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(460, 96), new Vector2(0.5f, 1f));
+            HudKit.Stripe(title.rectTransform, HudKit.Hot, 10f, new Vector2(-16f, -10f));
+            var tt = HudKit.Text(title.transform, "PAUSED", 56, TextAnchor.MiddleCenter, HudKit.Paper);
+            tt.rectTransform.Stretch();
+            var resume = HudKit.Button(col, "Resume", Close, true, IconKind.Play, 28);
+            resume.GetComponent<RectTransform>().Place(new Vector2(0.5f, 1f), new Vector2(420, 72), new Vector2(0.5f, 1f), new Vector2(14, -140));
+            var leave = HudKit.Button(col, "Quit to menu", () =>
             {
                 Close();
                 Enabled = false;
                 var result = BuildLeaveResult != null ? BuildLeaveResult() : new MatchResult { headline = "You left the match." };
-                Services.Get<SceneLoader>().Load(SceneId.Lobby, result, "Heading home...");
-            }, 26, UiKit.ButtonColor, IconKind.Home).Size(height: 68);
+                var loader = Services.Get<SceneLoader>();
+                var request = loader.Payload as MatchRequest;
+                if (loader.CurrentScene.HasValue && request != null)
+                {
+                    request.skipMenu = false;
+                    request.lastResult = result;
+                    loader.Load(loader.CurrentScene.Value, request, "Back to the menu...");
+                }
+                else loader.Load(SceneId.Lobby, result, "Heading home...");
+            }, false, IconKind.Home, 28);
+            leave.GetComponent<RectTransform>().Place(new Vector2(0.5f, 1f), new Vector2(420, 72), new Vector2(0.5f, 1f), new Vector2(28, -228));
         }
 
         void Close()
@@ -202,7 +270,7 @@ namespace CozyGame.MiniGames
             ApplyCursor();
         }
 
-        void ApplyCursor()
+        public void ApplyCursor()
         {
             bool lockIt = LockCursorWhilePlaying && Enabled && !DevFlags.Autopilot;
             Cursor.lockState = lockIt ? CursorLockMode.Locked : CursorLockMode.None;
@@ -217,40 +285,57 @@ namespace CozyGame.MiniGames
         }
     }
 
-    /// <summary>Big centered text for countdowns and announcements, with a bouncy pop.</summary>
+    /// <summary>
+    /// Countdowns and announcements: big bold italic text on a slanted ink band that slashes in
+    /// across the screen, with a hot accent stripe, then fades.
+    /// </summary>
     public sealed class Banner
     {
         readonly Text _text;
-        float _until, _shownAt;
+        readonly RectTransform _band, _root;
+        readonly CanvasGroup _group;
+        float _until, _shownAt, _length = 1f;
 
         public Banner(Transform canvas)
         {
-            _text = UiKit.Label(canvas, "", 96, TextAnchor.MiddleCenter, UiKit.AccentColor);
-            _text.fontStyle = FontStyle.Bold;
-            _text.horizontalOverflow = HorizontalWrapMode.Overflow;
-            _text.rectTransform.Place(new Vector2(0.5f, 0.62f), new Vector2(1600, 200));
-            var outline = _text.gameObject.AddComponent<Outline>();
-            outline.effectColor = new Color(0.16f, 0.08f, 0.16f, 0.95f);
-            outline.effectDistance = new Vector2(4, -4);
-            var shadow = _text.gameObject.AddComponent<Shadow>();
-            shadow.effectColor = new Color(0.1f, 0.04f, 0.1f, 0.5f);
-            shadow.effectDistance = new Vector2(0, -10);
+            _root = UiKit.Rect("Banner", canvas);
+            _root.Place(new Vector2(0.5f, 0.62f), new Vector2(1600, 200));
+            _group = _root.gameObject.AddComponent<CanvasGroup>();
+            _group.alpha = 0f;
+            _group.blocksRaycasts = false;
+            var band = HudKit.Plate(_root, "Band", HudKit.Ink);
+            _band = band.rectTransform;
+            _band.Place(new Vector2(0.5f, 0.5f), new Vector2(1300, 150));
+            HudKit.Stripe(_band, HudKit.Hot, 12f, new Vector2(-30f, -12f));
+            _text = HudKit.Text(_root, "", 96, TextAnchor.MiddleCenter, HudKit.Paper);
+            _text.rectTransform.Stretch();
+            var o = _text.gameObject.AddComponent<Outline>();
+            o.effectColor = new Color(0.03f, 0.03f, 0.06f, 0.7f);
+            o.effectDistance = new Vector2(3, -3);
         }
 
         public void Show(string text, float seconds = 2f, int size = 96)
         {
-            _text.text = text;
-            _text.fontSize = size;
+            _text.text = text.ToUpperInvariant();
+            _text.fontSize = Mathf.RoundToInt(size * 0.85f);
+            _band.sizeDelta = new Vector2(Mathf.Clamp(text.Length * size * 0.62f + 260f, 520f, 1500f), size * 1.35f);
             _until = Time.time + seconds;
+            _length = Mathf.Max(0.3f, seconds);
             _shownAt = Time.unscaledTime;
         }
 
         public void Tick()
         {
-            if (_until > 0 && Time.time > _until) { _text.text = ""; _until = 0; }
-            float t = Mathf.Clamp01((Time.unscaledTime - _shownAt) / 0.35f);
-            float s = 1f + Mathf.Sin(t * Mathf.PI) * 0.25f * (1f - t) + (1f - t) * 0.4f;
-            _text.rectTransform.localScale = new Vector3(s, s, 1f);
+            if (_until <= 0f) { _group.alpha = 0f; return; }
+            float age = Time.unscaledTime - _shownAt;
+            float left = _until - Time.time;
+            if (left <= 0f) { _text.text = ""; _until = 0f; _group.alpha = 0f; return; }
+            // slash in from the right, settle, fade out at the end
+            float t = Mathf.Clamp01(age / 0.22f);
+            float ease = 1f - (1f - t) * (1f - t) * (1f - t);
+            _root.anchoredPosition = new Vector2((1f - ease) * 500f, 0f);
+            _root.localScale = Vector3.one * (1f + 0.15f * (1f - ease));
+            _group.alpha = Mathf.Min(ease, Mathf.Clamp01(left / 0.25f));
         }
     }
 }

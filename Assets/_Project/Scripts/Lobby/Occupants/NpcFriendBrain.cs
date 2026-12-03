@@ -8,7 +8,7 @@ namespace CozyGame.Lobby
     /// drop; the friend picks the free spot that helps most, walks there, uses it, chats,
     /// and eventually heads home through the front door.
     /// </summary>
-    public sealed class NpcFriendBrain : MonoBehaviour, IInteractable
+    public sealed class NpcFriendBrain : MonoBehaviour, IInteractable, IHighlight
     {
         enum State { Arriving, Deciding, Walking, Using, Wandering, Leaving }
 
@@ -307,6 +307,9 @@ namespace CozyGame.Lobby
 
         public string Prompt(RoomOccupant who) => $"Talk to {Occupant.DisplayName}";
         public Vector3 InteractPosition => transform.position;
+        public Bounds HighlightBounds => Occupant != null && Occupant.Visual != null && Occupant.Visual.FrameRenderer != null
+            ? Occupant.Visual.FrameRenderer.bounds : new Bounds(transform.position + Vector3.up * 0.8f, new Vector3(0.6f, 1.6f, 0.1f));
+        public bool IsCreature => true;
         public float InteractRadius => 1.6f;
         public bool CanInteract(RoomOccupant who) => _state != State.Leaving && _state != State.Arriving && who.Spot == null;
         public void Interact(RoomOccupant who) => _dir.Ui.OpenFriendMenu(this);

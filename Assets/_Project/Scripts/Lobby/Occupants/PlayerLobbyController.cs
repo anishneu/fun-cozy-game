@@ -119,7 +119,7 @@ namespace CozyGame.Lobby
 
         public void OnSpotStarted(ActivitySpot spot)
         {
-            if (spot.Kind == SpotKind.Coffee) _coffeeTimer = 3f;
+            if (spot.Kind == SpotKind.Coffee) { _coffeeTimer = 3f; Audio.Play(Sfx.Coffee); }
             if (spot.Kind == SpotKind.Nap) BeginSleepVisuals();
         }
 

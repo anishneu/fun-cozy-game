@@ -16,6 +16,7 @@ namespace CozyGame.NinjaSamurai
         public override bool Activate(Fighter user, Vector3 aim)
         {
             SmokeCloud.Spawn(user.transform.position, radius, duration);
+            user.Match.PlayNear(Sfx.Smoke, user.transform.position);
             return true;
         }
 

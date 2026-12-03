@@ -12,7 +12,11 @@ namespace CozyGame.Kart
 
         protected override IconKind DefaultIcon => IconKind.Bolt;
 
-        public override void Use(KartController user) => user.Boost(seconds, power);
+        public override void Use(KartController user)
+        {
+            user.Boost(seconds, power);
+            if (user.IsLocal) Audio.Play(Sfx.Boost);
+        }
 
         public override bool AiWantsToUse(KartController user) => Mathf.Abs(user.Input.Steer) < 0.35f;
     }

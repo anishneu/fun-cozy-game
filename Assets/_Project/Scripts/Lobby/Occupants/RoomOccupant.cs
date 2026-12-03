@@ -27,6 +27,13 @@ namespace CozyGame.Lobby
 
         WorldLabel _nameTag;
 
+        /// <summary>Rename (the player changed their name in Settings).</summary>
+        public void SetName(string name)
+        {
+            DisplayName = name;
+            _nameTag?.SetText(name);
+        }
+
         public static RoomOccupant Spawn(Transform parent, string id, string displayName, CharacterAppearance look,
             Vector3 position, Quaternion rotation, bool isPlayer, FriendDefinition friend = null)
         {

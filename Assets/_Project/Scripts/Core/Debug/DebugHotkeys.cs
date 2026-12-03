@@ -5,8 +5,9 @@ using UnityEngine.InputSystem;
 namespace CozyGame.Core
 {
     /// <summary>
-    /// Dev-only scene jumps. G Lobby, H Kart, J Ninja vs Samurai, K Creator,
-    /// L delete the saved profile. Ignored while typing in a text field.
+    /// Dev-only scene jumps, all on Ctrl + Shift so they never clash with game keys:
+    /// Ctrl+Shift+G Lobby, +H Kart, +J Ninja vs Samurai, +K Creator, +L delete the saved profile.
+    /// Ignored while typing in a text field.
     /// </summary>
     public sealed class DebugHotkeys : MonoBehaviour
     {
@@ -14,6 +15,7 @@ namespace CozyGame.Core
         {
             var kb = Keyboard.current;
             if (kb == null || GameInput.IsTyping) return;
+            if (!kb.ctrlKey.isPressed || !kb.shiftKey.isPressed) return;
 
             var loader = Services.Get<SceneLoader>();
             if (kb.gKey.wasPressedThisFrame) loader.Load(SceneId.Lobby);

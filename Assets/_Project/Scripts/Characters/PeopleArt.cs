@@ -69,7 +69,7 @@ namespace CozyGame.Characters
 
         static readonly Dictionary<string, Sheet> Sheets = new();
 
-        static Sheet LoadSheet(string name)
+        static Sheet LoadSheet(string name, bool optional = false)
         {
             if (Sheets.TryGetValue(name, out var s)) return s;
             s = new Sheet();
@@ -79,7 +79,7 @@ namespace CozyGame.Characters
             var meta = Resources.Load<TextAsset>("Art/People/" + name);
             if (tex == null || meta == null)
             {
-                Debug.LogWarning($"[PeopleArt] Missing sprite sheet Art/People/{name}.");
+                if (!optional) Debug.LogWarning($"[PeopleArt] Missing sprite sheet Art/People/{name}.");
                 Sheets[name] = s;
                 return s;
             }
@@ -129,6 +129,11 @@ namespace CozyGame.Characters
         readonly string _key;
         readonly Sheet _sheet;
         Texture2D _tex;
+        // A painted outfit (e.g. the male ninja's gi): its frames replace the base frames of the same name.
+        Sheet _outfit;
+        Texture2D _outfitTex;
+        /// <summary>Whether a painted outfit sheet is drawn (its own headband and gear included).</summary>
+        public bool HasOutfit => _outfit != null;
 
         public readonly bool HiRes;
         public readonly bool Female;
@@ -176,7 +181,27 @@ namespace CozyGame.Characters
             Female = CharacterOptions.GenderOf(a) == Gender.Female;
             _sheet = LoadSheet(Female ? "Female" : "Male");
             if (_sheet.Px == null) { BuildPlaceholder(); return; }
-            Recolor(a);
+            var baseLook = a;
+            if (!string.IsNullOrEmpty(a.outfit))
+            {
+                var o = LoadSheet((Female ? "Female" : "Male") + a.outfit, true);
+                if (o.Px != null)
+                {
+                    _outfit = o;
+                    // The outfit is painted as it is: only hair and skin follow the look
+                    // (its eyes stay as drawn, so they match from frame to frame).
+                    _outfitTex = Recolor(o, a, false, "People_" + (Female ? "Female" : "Male") + a.outfit);
+                    // Poses the outfit has no drawing for (sitting, napping...) use the everyday frames
+                    // in dark clothes, so the costume doesn't flip back to a bright hoodie.
+                    if (a.clothesTop.a < 0.5f || a.clothesBottom.a < 0.5f)
+                    {
+                        baseLook = a.Clone();
+                        if (baseLook.clothesTop.a < 0.5f) baseLook.clothesTop = new Color(0.2f, 0.2f, 0.25f);
+                        if (baseLook.clothesBottom.a < 0.5f) baseLook.clothesBottom = new Color(0.15f, 0.15f, 0.19f);
+                    }
+                }
+            }
+            _tex = Recolor(_sheet, baseLook, true, Female ? "People_Female" : "People_Male");
             Build();
         }
 
@@ -206,20 +231,22 @@ namespace CozyGame.Characters
         }
 
         /// <summary>
-        /// Eyes, anime style: deep under the lashes, a clear, bright version of the chosen color at
-        /// the bottom of the iris (dark colors are lifted so the hue still reads), with the painted
+        /// Eyes, anime style: deep under the lashes, a clearer version of the chosen color at the
+        /// bottom of the iris (dark colors get a gentle lift so the hue still reads, never a glow), with the painted
         /// detail (pupil, lash shadow) kept as a gentle shading on top. The white highlights are
         /// not part of the mask and stay as drawn.
         /// </summary>
         static Color EyeShade(Color src, Color reference, Color target, float v)
         {
             float lt = Lum(target);
-            float boost = Mathf.Clamp(0.5f / Mathf.Max(0.05f, lt), 1f, 2.4f);
-            var bright = Color.Lerp(new Color(Mathf.Clamp01(target.r * boost), Mathf.Clamp01(target.g * boost), Mathf.Clamp01(target.b * boost)), Color.white, 0.08f);
-            var deep = new Color(target.r * 0.35f, target.g * 0.35f, target.b * 0.38f);
-            var c = Color.Lerp(deep, bright, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((v - 0.12f) / 0.88f)));
+            // a gentle lift so dark colors still read (not a glow), deep under the lashes
+            float boost = Mathf.Clamp(0.36f / Mathf.Max(0.05f, lt), 1f, 1.45f);
+            var bright = new Color(Mathf.Clamp01(target.r * boost), Mathf.Clamp01(target.g * boost), Mathf.Clamp01(target.b * boost));
+            var deep = new Color(target.r * 0.3f, target.g * 0.3f, target.b * 0.33f);
+            float t = Mathf.Clamp01((v - 0.2f) / 0.8f);
+            var c = Color.Lerp(deep, bright, t * t * (3f - 2f * t) * 0.9f + 0.1f * v);
             float k = Lum(src) / Mathf.Max(0.02f, Lum(reference));
-            float m = Mathf.Clamp(0.45f + 0.55f * k, 0.4f, 1.2f);
+            float m = Mathf.Clamp(0.4f + 0.6f * k, 0.4f, 1.12f);
             return new Color(Mathf.Clamp01(c.r * m), Mathf.Clamp01(c.g * m), Mathf.Clamp01(c.b * m));
         }
 
@@ -282,12 +309,11 @@ namespace CozyGame.Characters
             return Color.Lerp(c, Color.white, Mathf.Clamp01((k - 1.12f) * 0.35f));
         }
 
-        void Recolor(CharacterAppearance a)
+        Texture2D Recolor(Sheet s, CharacterAppearance a, bool everyday, string texName)
         {
-            var s = _sheet;
             var px = (Color32[])s.Px.Clone();
             // Clothing colors (alpha 0 = keep the outfit as painted): hoodie (red mask) and pants (green).
-            bool top = a.clothesTop.a > 0.5f, bottom = a.clothesBottom.a > 0.5f;
+            bool top = everyday && a.clothesTop.a > 0.5f, bottom = everyday && a.clothesBottom.a > 0.5f;
             if (s.Clothes != null && (top || bottom))
             {
                 for (int i = 0; i < px.Length; i++)
@@ -316,6 +342,7 @@ namespace CozyGame.Characters
                     float w;
                     if (m.b > 128)
                     {
+                        if (!everyday) continue;
                         // Blue 129..255 is the pixel's height within its eye (top under the lashes = 129).
                         outc = EyeShade(src, s.RefEye, eye, (m.b - 129) / 126f); w = 1f;
                     }
@@ -340,16 +367,17 @@ namespace CozyGame.Characters
                     px[i] = outc;
                 }
             }
-            _tex = new Texture2D(s.W, s.H, TextureFormat.RGBA32, true)
+            var tex = new Texture2D(s.W, s.H, TextureFormat.RGBA32, true)
             {
                 // Bilinear with a slight negative mip bias: the full-resolution art is used whenever the
                 // character is drawn near its painted size (trilinear blended in the blurrier half-size copy).
-                name = Female ? "People_Female" : "People_Male", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, anisoLevel = 1,
+                name = texName, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, anisoLevel = 1,
                 mipMapBias = -0.6f,
             };
-            _tex.SetPixels32(px);
-            _tex.Apply(true, true);
-            _owned.Add(_tex);
+            tex.SetPixels32(px);
+            tex.Apply(true, true);
+            _owned.Add(tex);
+            return tex;
         }
 
         // ---------------- frames & animations ----------------
@@ -369,8 +397,10 @@ namespace CozyGame.Characters
 
         Frame MakeFrame(string name)
         {
-            if (!_sheet.Frames.TryGetValue(name, out var f)) return null;
-            var sprite = Sprite.Create(_tex, f.Rect, new Vector2(f.Pivot.x / f.Rect.width, f.Pivot.y / f.Rect.height), f.Ppm, 0, SpriteMeshType.FullRect);
+            var tex = _tex;
+            if (_outfit != null && _outfit.Frames.TryGetValue(name, out var f)) tex = _outfitTex;
+            else if (!_sheet.Frames.TryGetValue(name, out f)) return null;
+            var sprite = Sprite.Create(tex, f.Rect, new Vector2(f.Pivot.x / f.Rect.width, f.Pivot.y / f.Rect.height), f.Ppm, 0, SpriteMeshType.FullRect);
             sprite.name = name;
             _owned.Add(sprite);
             return new Frame { Sprite = sprite, Head = (f.Head - f.Pivot) / f.Ppm, Hand = (f.Hand - f.Pivot) / f.Ppm };
@@ -417,8 +447,9 @@ namespace CozyGame.Characters
             Set("floorsit", Or("floorsit", L("sit")));
             // Holding the mug most of the time, then lifting it to sip (a held-mug frame where the sheet has one).
             Set("sip", Has("hold") ? L("hold", "sip", "sip") : L("sit", "sip", "sip"));
-            // Driving: seen from behind, the back frame's upper body sitting in the seat (the kart hides the rest).
-            var driveBack = MakeUpper("back_idle", 0.58f);
+            // Driving: seen from behind, just the back of the head and the tops of the shoulders
+            // over the seat back (the kart hides the rest).
+            var driveBack = MakeUpper("back_idle", 0.36f);
             Set("drive", L("sit"), driveBack != null ? new[] { driveBack } : null);
             Set("nap", L("nap"));
             Set("nap2", Or("nap2", L("nap")));
@@ -444,10 +475,12 @@ namespace CozyGame.Characters
 
         Sprite MakePortrait()
         {
-            if (_tex == null || !_sheet.Frames.TryGetValue("idle", out var f)) return null;
+            var tex = _tex;
+            if (_outfit != null && _outfit.Frames.TryGetValue("idle", out var f)) tex = _outfitTex;
+            else if (_tex == null || !_sheet.Frames.TryGetValue("idle", out f)) return null;
             float h = f.Rect.height * 0.45f;
             var r = new Rect(f.Rect.x, f.Rect.yMax - h, f.Rect.width, h);
-            var sp = Sprite.Create(_tex, r, new Vector2(0.5f, 0.5f), f.Ppm, 0, SpriteMeshType.FullRect);
+            var sp = Sprite.Create(tex, r, new Vector2(0.5f, 0.5f), f.Ppm, 0, SpriteMeshType.FullRect);
             sp.name = "portrait";
             _owned.Add(sp);
             return sp;

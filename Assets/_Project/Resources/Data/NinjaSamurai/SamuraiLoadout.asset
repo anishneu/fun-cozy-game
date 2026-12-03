@@ -15,7 +15,7 @@ MonoBehaviour:
   team: 2
   displayName: Samurai
   maxHp: 120
-  moveSpeed: 4.9
+  moveSpeed: 3.8
   respawnSeconds: 6
   teamColor: {r: 0.95, g: 0.4, b: 0.35, a: 1}
   skills:

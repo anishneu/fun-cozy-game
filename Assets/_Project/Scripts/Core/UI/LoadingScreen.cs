@@ -5,8 +5,9 @@ using UnityEngine.UI;
 namespace CozyGame.Core
 {
     /// <summary>
-    /// Lofi loading screen: plum gradient, a steaming mug, a sleepy moon, a rounded progress bar
-    /// and a tip. Built in code. ART: swap for an illustrated prefab later.
+    /// Lofi loading screen: plum gradient, a sleepy moon, the logo of where you're going (Cozy
+    /// Central, Alpine Racing or Covet the Crown), a rounded progress bar and a tip. Without the
+    /// logo art it falls back to a steaming mug and the name in text.
     /// </summary>
     public sealed class LoadingScreen : MonoBehaviour
     {
@@ -23,7 +24,9 @@ namespace CozyGame.Core
 
         CanvasGroup _group;
         RectTransform _fill;
-        Text _tip, _title;
+        Text _tip, _title, _logoText;
+        Image _logo, _mug;
+        RectTransform _bar;
         readonly RectTransform[] _steam = new RectTransform[3];
 
         public static LoadingScreen Create(Transform parent)
@@ -55,7 +58,7 @@ namespace CozyGame.Core
                 star.rectTransform.Place(new Vector2((i * 0.137f + 0.05f) % 1f, 0.6f + (i * 0.071f) % 0.35f), star.rectTransform.sizeDelta);
             }
 
-            var mug = UiKit.Icon(transform, IconKind.Cup, 150, UiKit.AccentColor);
+            var mug = _mug = UiKit.Icon(transform, IconKind.Cup, 150, UiKit.AccentColor);
             mug.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(150, 150), offset: new Vector2(0, 40));
             for (int i = 0; i < 3; i++)
             {
@@ -64,15 +67,20 @@ namespace CozyGame.Core
                 _steam[i] = puff.rectTransform;
             }
 
-            // Game logo above the steaming mug.
-            var logo = UiKit.Title(transform, "Cozy Central", 84, TextAnchor.MiddleCenter, UiKit.AccentColor);
-            logo.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(1000, 110), offset: new Vector2(0, 210));
-
             _title = UiKit.Title(transform, "Loading", 54, TextAnchor.MiddleCenter, UiKit.TextColor);
             _title.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(600, 80), offset: new Vector2(0, -90));
 
-            var bar = UiKit.Bar(transform, UiKit.AccentColor, out _fill, 18);
+            var bar = _bar = UiKit.Bar(transform, UiKit.AccentColor, out _fill, 18);
             bar.Place(new Vector2(0.5f, 0.5f), new Vector2(520, 18), offset: new Vector2(0, -150));
+
+            // the logo (painted art), or the name in text above the steaming mug when the art is missing
+            _logoText = UiKit.Title(transform, "Cozy Central", 84, TextAnchor.MiddleCenter, UiKit.AccentColor);
+            _logoText.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(1000, 110), offset: new Vector2(0, 210));
+            var logoBox = UiKit.Rect("LogoBox", transform);
+            logoBox.Place(new Vector2(0.5f, 0.5f), new Vector2(760, 420), offset: new Vector2(0, 110));
+            _logo = UiKit.Picture(logoBox, null, Color.white, "Logo");
+            _logo.rectTransform.Stretch();
+            SetLogo(SceneId.Lobby);
 
             _tip = UiKit.Label(transform, "", 26, TextAnchor.MiddleCenter, UiKit.MutedText);
             _tip.rectTransform.Place(new Vector2(0.5f, 0.18f), new Vector2(1400, 60));
@@ -101,8 +109,23 @@ namespace CozyGame.Core
 
         public void SetProgress(float p) => _fill.anchorMax = new Vector2(Mathf.Clamp01(p), 1f);
 
-        public IEnumerator Show(string tip)
+        /// <summary>Show the logo for the scene being loaded (games show their own).</summary>
+        void SetLogo(SceneId scene)
         {
+            var s = Logos.For(scene);
+            bool art = s != null;
+            _logo.sprite = s;
+            _logo.enabled = art;
+            _logoText.enabled = !art;
+            _mug.enabled = !art;
+            foreach (var st in _steam) if (st != null) st.gameObject.SetActive(!art);
+            _title.rectTransform.anchoredPosition = new Vector2(0, art ? -150 : -90);
+            _bar.anchoredPosition = new Vector2(0, art ? -205 : -150);
+        }
+
+        public IEnumerator Show(string tip, SceneId scene = SceneId.Lobby)
+        {
+            SetLogo(scene);
             _tip.text = string.IsNullOrEmpty(tip) ? Tips[Random.Range(0, Tips.Length)] : tip;
             SetProgress(0f);
             _group.blocksRaycasts = true;
