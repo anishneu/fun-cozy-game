@@ -211,8 +211,9 @@ namespace CozyGame.Core
             yield return WaitFor(() => _results > before, 150f);
             yield return new WaitForSecondsRealtime(0.5f);
             yield return Shot("5_kart_results");
-            yield return new WaitForSecondsRealtime(2f);
-            yield return Shot("5a_kart_cruising");   // the karts drive on behind the results
+            // past the line every kart brakes to a stop and stays parked
+            for (int i = 0; i < 3; i++) { LogKarts(); yield return new WaitForSecondsRealtime(1f); }
+            yield return Shot("5a_kart_parked");   // the karts stop past the line, behind the results
             // Menu: back to the game's own menu
             GameObject.Find("Button: Menu")?.GetComponent<UnityEngine.UI.Button>()?.onClick.Invoke();
             yield return new WaitForSecondsRealtime(0.5f);
@@ -285,6 +286,20 @@ namespace CozyGame.Core
             var menu = GameObject.Find("[GameMenu]");
             if (menu != null) menu.SendMessage("DevPage", page, SendMessageOptions.DontRequireReceiver);
             else Debug.LogWarning("[Smoke] No game menu for " + page);
+        }
+
+        /// <summary>Speed and progress of every kart (finished ones should be parked).</summary>
+        static void LogKarts()
+        {
+            var sb = new System.Text.StringBuilder("[Smoke] karts:");
+            foreach (var mb in Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
+            {
+                var t = mb.GetType();
+                if (t.Name != "KartController") continue;
+                object P(string n) => t.GetProperty(n) != null ? t.GetProperty(n).GetValue(mb) : t.GetField(n)?.GetValue(mb);
+                sb.Append($" [{(Equals(P("IsLocal"), true) ? "YOU " : "")}v={P("Speed"):0.0} prog={P("Progress"):0.0} fin={P("Finished")} in={P("Input")?.GetType().Name} pos={mb.transform.position:F0}]");
+            }
+            Debug.Log(sb.ToString());
         }
 
         IEnumerator Visit(SceneLoader loader, SceneId scene, object payload, float timeScale, float realSeconds)

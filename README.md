@@ -23,7 +23,7 @@ Unity `6000.6.10f1` · URP · Input System.
 | Input | Action |
 |---|---|
 | WASD / left stick | Walk (Shift to run) |
-| E | Interact with whatever is nearby: sit, nap, make coffee, look outside, talk to a friend, door, TV. A little speech bubble over the thing you're next to says what E does |
+| E | Interact with whatever is nearby: sit, nap, make coffee, look outside, talk to a friend, door, TV. A little dark bubble over the thing you're next to says what E does |
 | 1 / 2 / 3 | Wave / cheer / dance (friends nearby react) |
 | Esc | Menu drawer (friends, settings, exit) |
 
@@ -48,7 +48,7 @@ Every key can be changed in **Settings > Controls**: double-click a key, press t
 - **Items** (a roulette spins in your item slot first; the further back you are, the better your odds): Turbo, Shell (bounces off walls), Banana (dropped behind, spins out whoever hits it), Bubble (pops instead of your next spin-out).
 - The HUD shows the start lights, your place (with a +1 / -1 when it changes), last and best lap, and WRONG WAY if you turn around. Speed lines stream past while boosting.
 - The map on the left shows the track and every racer as a dot with their place (crown on the leader, yours ringed in orange).
-- Karts bang into each other: both get shoved and slide; ram someone hard from behind or the side and they spin out and bounce (a "takedown"). Scraping a wall throws sparks and costs speed; the grass slows you down.
+- Karts bang into each other: both get shoved and slide; ram someone hard from behind or the side and they spin out and bounce (a "takedown"). Sliding along a wall barely slows you; hitting one hard throws sparks, costs a little speed and turns you back to the road; the grass slows you down.
 - Tuck in close behind another kart on a straight to build a **slipstream** for a little extra speed.
 - The other drivers race you: they pull out to overtake, sit in your slipstream, the aggressive ones block and lean on you, and now and then someone runs wide.
 
@@ -62,7 +62,7 @@ Every key can be changed in **Settings > Controls**: double-click a key, press t
 - Some skills hold charges (gold pips under the icon) and refill only from hits you land with your other moves.
 - Ninjas: Strike (cracks the cage), Shuriken (3 stars; 2 hits earn one back), Dash (a long burst, untouchable; 1 charge, 3 hits earn it back), Smoke Bomb. Break the glass cage, grab the crown, carry it to a green gate.
 - Samurai: Slash, Block (a guard in front: stops hits, bounces stars, stuns whoever strikes it), Charge (1 charge, 3 hits earn it back), War Cry. Hold out until the 2:30 timer ends.
-- After a match: **Play again** (same players and teams, straight into the match) or **Menu** (back to the game's own menu, where Back to lobby is). The karts keep cruising round the track behind the results; when you cross the line your kart drives itself on. In a match, Esc > **Quit to menu** goes back to the game's menu too.
+- After a match: **Play again** (same players and teams, straight into the match) or **Menu** (back to the game's own menu, where Back to lobby is). Past the finish line every kart brakes to a stop a short way on and stays parked (only a kart running into it moves it). In a match, Esc > **Quit to menu** goes back to the game's menu too.
 
 Debug keys (editor only, hold Ctrl + Shift): G Lobby · H Kart · J Ninja vs Samurai · K Creator · L delete profile.
 

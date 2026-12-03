@@ -37,7 +37,7 @@ namespace CozyGame.Kart
     /// Tracks its own race progress along the track's sample points.
     /// Karts bang into each other: both get shoved apart and slide for a moment; the one that
     /// was rammed (from behind or the side) loses speed, and a hard hit spins it out and bounces
-    /// it into the air. Scraping a wall throws sparks and costs speed. Tucking in behind another
+    /// it into the air. Sliding along a wall barely slows it; a hard knock throws sparks and costs a little speed. Past the finish line it brakes to a stop and stays parked. Tucking in behind another
     /// kart builds a slipstream (a little extra top speed); running off the road slows you down.
     /// </summary>
     [RequireComponent(typeof(Rigidbody))]
@@ -57,6 +57,8 @@ namespace CozyGame.Kart
         public float Progress { get; private set; }
         public int LapsDone => Mathf.FloorToInt(Progress / Track.Count);
         public bool Finished { get; set; }
+        /// <summary>Still racing: the race is on (or over, but this kart hasn't reached the line yet). Past the line a kart brakes to a stop and stays parked.</summary>
+        public bool Driving => Race != null && (Race.Racing || Race.Over) && !Finished;
         public float FinishTime { get; set; }
         public int Place { get; set; }
         public float Speed => Vector3.Dot(_rb.linearVelocity, transform.forward);
@@ -220,14 +222,26 @@ namespace CozyGame.Kart
                 if (other._serial < _serial) return;
                 Bump(this, other, impact, point);
             }
-            else if (impact > 6f)
+            else
             {
-                // a wall: sparks, lose some speed, a little twitch
-                KartFx.Sparks(point, impact * 0.6f);
-                if (IsLocal) Audio.Play(Sfx.Bump, 0.6f);
-                _rb.linearVelocity *= Mathf.Lerp(0.85f, 0.6f, Mathf.InverseLerp(6f, 20f, impact));
-                _yawKick += Random.Range(-1f, 1f) * impact * 3f;
-                if (IsLocal) Race.Shake(Mathf.Min(0.35f, impact * 0.015f));
+                // a wall: what counts is how hard you hit it, not how fast you slid along it. A scrape
+                // just slides you along; a real knock costs a little speed and turns your nose back to the road
+                if (c.contactCount > 0 && Mathf.Abs(c.GetContact(0).normal.y) > 0.6f) return;   // the ground, not a wall
+                var r = Track.Right(TrackIndex);
+                float off = Vector3.Dot(_rb.position - Track.Point(TrackIndex), r);
+                if (Mathf.Abs(off) < Track.HalfWidth - 1.6f) return;   // only the barriers along the edge
+                float side = Mathf.Sign(off);   // +1: the wall's on your right
+                var toRoad = -r * side;
+                var v = _rb.linearVelocity;
+                float into = Mathf.Max(0f, -Vector3.Dot(v, toRoad));
+                into = Mathf.Max(into, Mathf.Abs(Vector3.Dot(c.relativeVelocity, toRoad)) * 0.5f);
+                if (into > 0f) v += toRoad * Mathf.Max(0f, -Vector3.Dot(v, toRoad));   // no pushing into it
+                if (into < 4f) { _rb.linearVelocity = v * 0.99f; return; }
+                KartFx.Sparks(point, into * 0.5f);
+                if (IsLocal) Audio.Play(Sfx.Bump, Mathf.Lerp(0.25f, 0.6f, Mathf.InverseLerp(4f, 16f, into)));
+                _rb.linearVelocity = v * Mathf.Lerp(0.96f, 0.82f, Mathf.InverseLerp(4f, 18f, into));
+                _yawKick -= side * into * 1.5f;
+                if (IsLocal) Race.Shake(Mathf.Min(0.15f, into * 0.008f));
             }
         }
 
@@ -383,12 +397,13 @@ namespace CozyGame.Kart
                     KartFx.Dust(transform.position - transform.forward * 0.9f + transform.right * 0.6f * s2, -v * 0.15f, OffRoad ? 0.9f : 0.6f);
             }
 
-            if (Race != null && Race.Racing && !Finished && Progress > _bestProgress + 1f)
+            // stuck (wedged against something, or lost): back on the track
+            if (Driving && Progress > _bestProgress + 1f)
             {
                 _bestProgress = Progress;
                 _lastProgressTime = Time.time;
             }
-            else if (Race != null && Race.Racing && !Finished && Time.time - _lastProgressTime > 6f)
+            else if (Driving && Time.time - _lastProgressTime > 6f)
             {
                 Respawn();
             }
@@ -423,12 +438,11 @@ namespace CozyGame.Kart
             var v = _rb.linearVelocity;
             float speed = Vector3.Dot(v, fwd);
             bool spinning = Time.time < _spinUntil;
-            // after the finish (yours or the race's) everyone keeps cruising: a cool-down lap behind the results
-            bool canDrive = Race != null && (Race.Racing || Finished || Race.Over) && !spinning && Time.time >= _stallUntil;
+            // past the line nobody drives: the kart brakes to a stop a short way on and stays there (only a bump moves it)
+            bool canDrive = Driving && !spinning && Time.time >= _stallUntil;
 
             float throttle = canDrive && Input != null ? Mathf.Clamp(Input.Throttle, -1f, 1f) : 0f;
             float steer = canDrive && Input != null ? Mathf.Clamp(Input.Steer, -1f, 1f) : 0f;
-            if (Finished || (Race != null && Race.Over)) throttle *= 0.6f;
 
             // off the road (past the track's edge) the grass slows you down
             var center = Track.Point(TrackIndex);
@@ -441,7 +455,7 @@ namespace CozyGame.Kart
             if (spinning) speed = Mathf.MoveTowards(speed, 0f, 22f * dt);
             else if (throttle > 0.05f) speed = Mathf.MoveTowards(speed, top * throttle, accel * dt);
             else if (throttle < -0.05f) speed = speed > 0.5f ? Mathf.MoveTowards(speed, 0f, 32f * dt) : Mathf.MoveTowards(speed, -8f, accel * 0.6f * dt);
-            else speed = Mathf.MoveTowards(speed, 0f, 6f * dt);
+            else speed = Mathf.MoveTowards(speed, 0f, (Finished ? 9f : 6f) * dt);
             if (speed > top) speed = Mathf.MoveTowards(speed, top, 12f * dt);
 
             // drifting: hold the drift button and steer at speed to start; the kart keeps turning
@@ -460,7 +474,7 @@ namespace CozyGame.Kart
             else if (!driftHeld || speed < 6f || spinning)
             {
                 int level = DriftLevel;
-                if (level > 0 && !spinning)
+                if (level > 0 && !spinning && !Finished)
                 {
                     Boost(level == 3 ? 1.3f : level == 2 ? 0.9f : 0.5f, level == 3 ? 1.45f : level == 2 ? 1.35f : 1.25f);
                     if (IsLocal)

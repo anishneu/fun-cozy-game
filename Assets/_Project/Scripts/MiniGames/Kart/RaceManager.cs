@@ -501,6 +501,12 @@ namespace CozyGame.Kart
                 bool allDone = Karts.All(k => k.Finished);
                 if (allDone || (_phase == Phase.Finishing && RaceTime > _finishDeadline)) EndRace();
             }
+            else if (_phase == Phase.Done)
+            {
+                // behind the results, karts still out there finish their lap and park past the line too
+                foreach (var k in Karts)
+                    if (!k.Finished && k.Progress >= Config.laps * Track.Count) k.Finished = true;
+            }
 
             UpdateHud();
         }
@@ -548,8 +554,6 @@ namespace CozyGame.Kart
                 _finishDeadline = RaceTime + Config.finishGrace;
                 _banner.Show($"You finished {MatchSetup.Ordinal(k.Place)}!", 4f, 100);
                 Audio.Play(Sfx.Finish, 1f, 1f, 0f);
-                // your kart drives itself on round the track while the others come in
-                if (k.Input is not KartAI) k.Input = new KartAI(0f);
             }
             else if (k.Place == 1)
             {

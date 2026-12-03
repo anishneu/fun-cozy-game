@@ -299,53 +299,36 @@ namespace CozyGame.Lobby
             _bubbleLayer.Stretch();
             _bubbleLayer.SetSiblingIndex(1);   // just over the player card, under everything else
 
-            // like the friends' speech bubbles: a cream card, a thin ink outline, a tail pointing down
-            var paper = new Color(1f, 0.98f, 0.94f, 0.98f);
-            var ink = new Color(0.32f, 0.22f, 0.2f, 0.9f);
-            var bg = UiKit.Picture(_bubbleLayer, SpriteKit.Rounded(18), paper, "Bubble");
+            // a see-through dark card with white text and a little tail pointing down at the thing
+            var glass = new Color(0f, 0f, 0f, 0.62f);
+            var bg = UiKit.Picture(_bubbleLayer, SpriteKit.Rounded(16), glass, "Bubble");
             bg.type = Image.Type.Sliced;
             bg.preserveAspect = false;
             bg.raycastTarget = false;
             _bubble = bg.rectTransform;
             _bubble.pivot = new Vector2(0.5f, 0f);
-            var shadow = bg.gameObject.AddComponent<Shadow>();
-            shadow.effectColor = new Color(0.08f, 0.04f, 0.06f, 0.28f);
-            shadow.effectDistance = new Vector2(0, -5);
             var row = bg.gameObject.AddComponent<HorizontalLayoutGroup>();
-            row.padding = new RectOffset(14, 18, 9, 11);
-            row.spacing = 8;
-            row.childAlignment = TextAnchor.MiddleLeft;
+            row.padding = new RectOffset(18, 18, 9, 11);
+            row.childAlignment = TextAnchor.MiddleCenter;
             row.childControlWidth = row.childControlHeight = true;
             row.childForceExpandWidth = row.childForceExpandHeight = false;
             var fit = bg.gameObject.AddComponent<ContentSizeFitter>();
             fit.horizontalFit = fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            var outline = UiKit.Picture(_bubble, SpriteKit.RoundedOutline(18, 2), ink, "Outline");
-            outline.type = Image.Type.Sliced;
-            outline.preserveAspect = false;
-            outline.raycastTarget = false;
-            outline.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            outline.rectTransform.Stretch();
-
-            var icon = UiKit.Icon(_bubble, IconKind.Star, 20, UiKit.AccentColor);
-            icon.Size(20, 20);
-            _bubbleText = UiKit.Label(_bubble, "", 22, TextAnchor.MiddleLeft, UiKit.DarkText);
+            _bubbleText = UiKit.Label(_bubble, "", 22, TextAnchor.MiddleCenter, Color.white);
             _bubbleText.fontStyle = FontStyle.Bold;
             _bubbleText.horizontalOverflow = HorizontalWrapMode.Overflow;
 
-            var tail = UiKit.Rect("Tail", _bubble);
+            // the tail sits just under the card (no overlap, so the see-through dark stays even)
+            var tail = UiKit.Picture(_bubble, WorldUI.BubbleTail, glass, "Tail");
+            tail.preserveAspect = false;
+            tail.raycastTarget = false;
             tail.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            tail.anchorMin = tail.anchorMax = new Vector2(0.5f, 0f);
-            tail.pivot = new Vector2(0.5f, 1f);
-            tail.sizeDelta = new Vector2(24, 15);
-            tail.anchoredPosition = new Vector2(0, 3);
-            var tailInk = UiKit.Picture(tail, WorldUI.BubbleTail, ink, "Ink");
-            tailInk.preserveAspect = false;
-            tailInk.rectTransform.Stretch(-2);
-            tailInk.rectTransform.offsetMax = new Vector2(2, 0);
-            var tailFill = UiKit.Picture(tail, WorldUI.BubbleTail, paper, "Fill");
-            tailFill.preserveAspect = false;
-            tailFill.rectTransform.Stretch();
+            var tr = tail.rectTransform;
+            tr.anchorMin = tr.anchorMax = new Vector2(0.5f, 0f);
+            tr.pivot = new Vector2(0.5f, 1f);
+            tr.sizeDelta = new Vector2(22, 13);
+            tr.anchoredPosition = Vector2.zero;
             _bubbleLayer.gameObject.SetActive(false);
         }
 
@@ -390,7 +373,7 @@ namespace CozyGame.Lobby
             }
             LayoutRebuilder.ForceRebuildLayoutImmediate(_bubble);
             var size = _bubble.rect.size;
-            const float tailH = 15f, topBar = 110f, margin = 16f;
+            const float tailH = 13f, topBar = 110f, margin = 16f;
             float t = Time.unscaledTime;
             var at = new Vector2((minX + maxX) * 0.5f, top + (tagged ? 42f : 8f) + tailH);
             at.x = Mathf.Clamp(at.x, layer.xMin + margin + size.x * 0.5f, layer.xMax - margin - size.x * 0.5f);

@@ -81,7 +81,8 @@ namespace CozyGame.Kart
             }
             if (Time.time < _mistakeUntil) Steer = Mathf.Clamp(Steer + _mistakeSteer + Mathf.Sin(Time.time * 17f) * 0.3f, -1f, 1f);
 
-            if (k.Race.Racing && Mathf.Abs(k.Speed) < 1.5f) _stuck += dt; else _stuck = 0f;
+            // wedged against something (during the race or the cool-down lap after it): back out
+            if (k.Driving && Mathf.Abs(k.Speed) < 1.5f) _stuck += dt; else _stuck = 0f;
             if (_stuck > 1.2f) { _reverseUntil = Time.time + 0.9f; _stuck = 0f; }
             if (Time.time < _reverseUntil) { Throttle = -1f; Steer = -Steer; }
 
@@ -100,19 +101,32 @@ namespace CozyGame.Kart
         /// <summary>Pick a lane for the next moment based on the karts around.</summary>
         void Tactics(KartController k, float maxLane)
         {
-            if (k.Race == null || !k.Race.Racing) return;
+            if (k.Race == null || !k.Driving) return;
             var track = k.Track;
             var right = track.Right(k.TrackIndex);
             var center = track.Point(k.TrackIndex);
             float myLane = Vector3.Dot(k.transform.position - center, right);
             foreach (var o in k.Race.Karts)
             {
-                if (o == k || o.Finished) continue;
+                if (o == k) continue;
                 var d = o.transform.position - k.transform.position;
                 d.y = 0f;
                 float along = Vector3.Dot(d, k.transform.forward);
                 float across = Vector3.Dot(d, right);
                 float theirLane = myLane + across;
+
+                // a kart parked past the finish line: steer round it in good time, ignore it otherwise
+                if (o.Finished)
+                {
+                    if (along > 2f && along < 22f && Mathf.Abs(across) < 2.4f)
+                    {
+                        float side = theirLane > 0f ? -1f : 1f;
+                        if (Mathf.Abs(theirLane + side * 3.2f) > maxLane) side = -side;
+                        Set(Mathf.Clamp(theirLane + side * 3.2f, -maxLane, maxLane), 1.2f);
+                        return;
+                    }
+                    continue;
+                }
 
                 // a kart just ahead in my lane
                 if (along > 2f && along < 12f && Mathf.Abs(across) < 2.2f)
