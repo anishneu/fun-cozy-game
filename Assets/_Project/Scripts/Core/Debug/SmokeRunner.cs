@@ -34,7 +34,10 @@ namespace CozyGame.Core
                 Debug.Log("[Smoke] ERROR seen: " + message);
             }
             if (message.StartsWith("[Results]")) _results++;
+            if (message.StartsWith("[DojoEnd]")) _lastDojoEnd = message;
         }
+
+        string _lastDojoEnd;
 
         IEnumerator Start()
         {
@@ -43,6 +46,37 @@ namespace CozyGame.Core
 
             yield return new WaitForSecondsRealtime(0.5f); // let the Bootstrap scene start its first load
             yield return WaitIdle(loader);
+
+            // Dojo balance sim ("-cozyDojoSim <rounds>"): bot-vs-bot rounds of Ninja vs Samurai
+            // (alternating which side the autopiloted "player" is on), fast-forwarded, with a tally.
+            {
+                var argv0 = System.Environment.GetCommandLineArgs();
+                int simAt = System.Array.IndexOf(argv0, "-cozyDojoSim");
+                if (simAt >= 0)
+                {
+                    int rounds = simAt + 1 < argv0.Length && int.TryParse(argv0[simAt + 1], out var rv) ? rv : 10;
+                    if (!profiles.HasProfile) profiles.Save(PlayerProfile.CreateNew("Smokey"));
+                    int ninja = 0, samurai = 0;
+                    for (int r = 0; r < rounds; r++)
+                    {
+                        var req = new MatchRequest { game = MiniGame.NinjaSamurai, localTeam = r % 2 == 0 ? Team.Ninja : Team.Samurai, skipMenu = true };
+                        req.participants.Add(Participant.FromProfile(profiles.Current));
+                        _lastDojoEnd = null;
+                        yield return Visit(loader, SceneId.NinjaSamurai, req, 6f, 0f);
+                        yield return WaitFor(() => _lastDojoEnd != null, 240f);
+                        string end = _lastDojoEnd ?? "[DojoEnd] winner=None (timed out)";
+                        if (end.Contains("winner=Ninja")) ninja++;
+                        else if (end.Contains("winner=Samurai")) samurai++;
+                        Debug.Log($"[Sim] round {r + 1}/{rounds}: {end}");
+                    }
+                    Debug.Log($"[Sim] DONE rounds={rounds} ninjaWins={ninja} samuraiWins={samurai} errors={_errors}");
+                    Time.timeScale = 1f;
+#if UNITY_EDITOR
+                    UnityEditor.EditorApplication.Exit(_errors == 0 ? 0 : 1);
+#endif
+                    yield break;
+                }
+            }
 
             // Key test ("-cozyKeyTest"): play the dojo yourself and press 1-4 and Space on a virtual keyboard, near an enemy, with screenshots.
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-cozyKeyTest") >= 0)

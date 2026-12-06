@@ -361,38 +361,18 @@ namespace CozyGame.Lobby
 
         // ---------- Front door ----------
 
+        /// <summary>The front door: ask one of your friends over.</summary>
         public void OpenDoorMenu()
         {
-            var invites = Services.Get<IInviteService>();
-            var stack = OpenWindow("Front door", new Vector2(820, 680), IconKind.Door);
-
-            Section(stack.transform, "Invite a real friend", IconKind.Heart);
-            var codeLabel = UiKit.Label(stack.transform, invites.IsOnline ? "Create a code and send it to a friend." : "Online play is coming in Phase 5. You can preview a code.", 22, TextAnchor.MiddleLeft, UiKit.MutedText);
-            codeLabel.Size(height: 58);
-            UiKit.Button(stack.transform, "Create invite code", async () =>
-            {
-                codeLabel.text = "Creating...";
-                var r = await invites.CreateInviteAsync();
-                if (codeLabel != null) codeLabel.text = r.Success ? $"<b><size=34>{r.Code}</size></b>\n{r.Message}" : r.Message;
-            }, 22, UiKit.ButtonColor, IconKind.Star).Size(height: 52);
-            codeLabel.supportRichText = true;
-
-            Section(stack.transform, "Join a friend's room", IconKind.Home);
-            var joinRow = UiKit.HStack(stack.transform, "JoinRow", 10);
-            string code = "";
-            UiKit.TextInput(joinRow.transform, "", 12, s => code = s, "Enter code").Size(height: 54, flexWidth: 1);
-            var joinStatus = UiKit.Label(stack.transform, "", 20, TextAnchor.MiddleLeft, UiKit.MutedText);
-            UiKit.Button(joinRow.transform, "Join", async () =>
-            {
-                joinStatus.text = "Joining...";
-                var r = await invites.JoinAsync(code.Trim().ToUpperInvariant());
-                if (joinStatus != null) joinStatus.text = r.Message;
-            }, 22, UiKit.ButtonColor, IconKind.Play).Size(width: 150, height: 52);
-            joinRow.Size(height: 56);
-            joinStatus.Size(height: 44);
-
+            var stack = OpenWindow("Front door", new Vector2(760, 360), IconKind.Door);
+            Section(stack.transform, "Have a friend over", IconKind.Heart);
+            int away = _dir.Roster.friends.Count(f => f != null) - _dir.Friends.Count;
+            var note = UiKit.Label(stack.transform, away > 0
+                ? "One of your friends will knock and come in to hang out for a while."
+                : "Everyone's already here!", 22, TextAnchor.MiddleLeft, UiKit.MutedText);
+            note.Size(height: 64);
             UiKit.Spacer(stack.transform);
-            UiKit.Button(stack.transform, "Call an NPC friend over", () =>
+            UiKit.Button(stack.transform, "Call a friend over", () =>
             {
                 CloseMenu();
                 if (!_dir.TryCallFriendOver()) Toasts.Show("Everyone's already here!", 2.5f, null, IconKind.Heart);

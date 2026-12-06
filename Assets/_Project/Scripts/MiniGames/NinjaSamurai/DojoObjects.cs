@@ -4,12 +4,18 @@ using UnityEngine;
 
 namespace CozyGame.NinjaSamurai
 {
-    /// <summary>The glass cage around the crown. Ninjas break it with melee hits.</summary>
+    /// <summary>The glass cage around the crown. Ninjas break it with melee hits; left alone for a
+    /// few seconds (the guards drove them off) the glass slowly knits back together.</summary>
     public sealed class CrownCage : MonoBehaviour
     {
         public float MaxHp = 25f;
         public float Hp { get; private set; }
         public bool Intact => Hp > 0f;
+        /// <summary>Seconds without a strike before the glass starts to mend, and HP mended per second.</summary>
+        public float MendDelay = 4f, MendPerSecond = 0.6f;
+        /// <summary>Guards this close when it shatters are stunned by the flying glass, for this long.</summary>
+        public float ShatterStunRadius = 3.6f, ShatterStun = 0.7f;
+        float _lastStruckAt = -10f;
 
         readonly List<GameObject> _panels = new();
         NinjaSamuraiMatch _match;
@@ -52,13 +58,28 @@ namespace CozyGame.NinjaSamurai
         {
             if (!Intact) return;
             Hp -= amount;
+            _lastStruckAt = Time.time;
             _flashUntil = Time.time + 0.12f;
             if (Hp <= 0f) Shatter(by);
+        }
+
+        /// <summary>The crown came home: the glass panels rise again with <paramref name="fraction"/> of their strength.</summary>
+        public void Reseal(float fraction)
+        {
+            if (Intact) return;
+            Hp = Mathf.Max(1f, MaxHp * fraction);
+            _lastStruckAt = Time.time;
+            _flashUntil = Time.time + 0.3f;
+            foreach (var p in _panels) p.SetActive(true);
+            CombatFx.FloorRing(transform.position, 3f, new Color(0.7f, 0.92f, 1f, 0.9f), 0.5f);
+            _match.PlayNear(Sfx.CageHit, transform.position);
         }
 
         void Update()
         {
             if (!Intact) return;
+            if (_match != null && _match.Playing && Hp < MaxHp && Time.time - _lastStruckAt > MendDelay)
+                Hp = Mathf.Min(MaxHp, Hp + MendPerSecond * Time.deltaTime);
             var c = Time.time < _flashUntil ? new Color(1f, 1f, 1f, 0.6f) : Color.Lerp(new Color(1f, 0.6f, 0.6f, 0.45f), GlassColor, Hp / MaxHp);
             foreach (var p in _panels) MaterialKit.Paint(p.GetComponent<Renderer>(), c);
         }
@@ -78,8 +99,8 @@ namespace CozyGame.NinjaSamurai
             }
             // Flying glass stuns nearby guards: the ninjas' window to grab the crown.
             foreach (var f in _match.Fighters)
-                if (f.Team == CozyGame.Core.Team.Samurai && !f.IsDown && DistanceFrom(f.transform.position) < 5f)
-                    f.Stun(1f);
+                if (f.Team == CozyGame.Core.Team.Samurai && !f.IsDown && DistanceFrom(f.transform.position) < ShatterStunRadius)
+                    f.Stun(ShatterStun);
             _match.OnCageBroken(by);
         }
     }
@@ -291,9 +312,21 @@ namespace CozyGame.NinjaSamurai
                 if ((toF - _dir * along).magnitude < 0.55f)
                 {
                     if (f.Dodging) continue;   // flies past a dodging target
-                    f.TakeHit(_owner, _damage, _dir * 2.5f, _slot, true);
-                    Destroy(gameObject);
-                    return;
+                    // a perfect parry sends the star back at whoever threw it
+                    bool reflect = f.PerfectGuard && Vector3.Dot(f.transform.forward, -_dir) > 0f;
+                    if (f.TakeHit(_owner, _damage, _dir * 2.5f, _slot, true) || !reflect)
+                    {
+                        Destroy(gameObject);
+                        return;
+                    }
+                    var thrower = _owner;
+                    _owner = f;
+                    _slot = -1;
+                    _dir = thrower != null && !thrower.IsDown ? (thrower.Chest - transform.position).WithY(0f).normalized : -_dir;
+                    _until = Time.time + 1.2f;
+                    var sr = _star.GetComponent<SpriteRenderer>();
+                    if (sr != null) sr.color = new Color(1f, 0.85f, 0.45f);
+                    break;
                 }
             }
 

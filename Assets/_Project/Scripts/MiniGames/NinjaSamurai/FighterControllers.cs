@@ -15,9 +15,7 @@ namespace CozyGame.NinjaSamurai
         /// <summary>Degrees per second the camera drifts around on its own (while you're knocked out).</summary>
         public float AutoSpin;
 
-        float _yaw, _pitch = 18f, _lastMouse = -10f, _shake;
-        /// <summary>Set by the player's controller: the way the player is walking (for keyboard-only play).</summary>
-        public Vector3 Heading;
+        float _yaw, _pitch = 18f, _shake;
         Vector3 _pos;
         bool _init;
 
@@ -37,7 +35,6 @@ namespace CozyGame.NinjaSamurai
                 var look = GameInput.Look.ReadValue<Vector2>();
                 _yaw += look.x * MouseSensitivity * GameSettings.MouseSensitivity;
                 _pitch -= look.y * MouseSensitivity * GameSettings.MouseSensitivity;
-                if (look.sqrMagnitude > 0.5f) _lastMouse = Time.time;
             }
             if (GameInput.GameplayAllowed)
             {
@@ -45,13 +42,7 @@ namespace CozyGame.NinjaSamurai
                 _yaw += stick.x * StickSpeed * Time.deltaTime;
                 _pitch -= stick.y * StickSpeed * 0.6f * Time.deltaTime;
             }
-            // Without the mouse, the camera eases around behind the way the player is walking.
-            if (GameInput.GameplayAllowed && Time.time - _lastMouse > 1.5f && Heading.sqrMagnitude > 0.1f)
-            {
-                float want = Mathf.Atan2(Heading.x, Heading.z) * Mathf.Rad2Deg;
-                if (Mathf.Abs(Mathf.DeltaAngle(_yaw, want)) < 150f)   // not when walking straight at the camera
-                    _yaw = Mathf.MoveTowardsAngle(_yaw, want, 70f * Time.deltaTime);
-            }
+            // (The camera only turns when you turn it: walking sideways stays sideways on screen.)
             _yaw += AutoSpin * Time.deltaTime;
             _pitch = Mathf.Clamp(_pitch, 4f, 65f);
 
@@ -99,7 +90,6 @@ namespace CozyGame.NinjaSamurai
 
             var m = GameInput.MoveValue;
             f.Motor.DesiredMove = Cam.Forward * m.y + Cam.Right * m.x;
-            Cam.Heading = f.Motor.DesiredMove;
 
             // aim where the camera looks; when walking sideways or back, aim where you walk
             var aim = m.sqrMagnitude > 0.1f && m.y < 0.5f ? f.Motor.DesiredMove.normalized : Cam.Forward;
@@ -222,6 +212,16 @@ namespace CozyGame.NinjaSamurai
                 return;
             }
 
+            // badly hurt and not needed for the crown: fall back, throwing stars, until health returns
+            if (f.Hp < f.MaxHp * 0.35f && enemy != null && ed < 6f && crown.Current != Crown.State.Carried)
+            {
+                var away = Flat(f.transform.position - enemy.transform.position).normalized;
+                MoveTo(f.transform.position + away * 5f + (m.SpawnPoint(Team.Ninja) - f.transform.position).normalized * 2f);
+                if (ed < 2.2f) f.TryDodge(away);
+                if (ed > 3f) f.TryUseSkill(1, enemy.transform.position - f.transform.position);
+                return;
+            }
+
             if (crown.Current == Crown.State.Carried)
             {
                 if (enemy != null && ed < 7f) Engage(enemy, ed);
@@ -279,7 +279,9 @@ namespace CozyGame.NinjaSamurai
             {
                 if (e.Team == f.Team || e.IsDown) continue;
                 float dSelf = Flat(e.transform.position - f.transform.position).magnitude;
-                if (e.Hidden && dSelf > 3.5f) continue;
+                // smoke hides a ninja, but not the sound of glass cracking: anyone at the cage is heard
+                bool atCage = m.Cage.Intact && m.Cage.DistanceFrom(e.transform.position) < 1.6f;
+                if (e.Hidden && dSelf > 3.5f && !(atCage && dSelf < 6f)) continue;
                 float dCage = Flat(e.transform.position).magnitude;
                 if (dCage > 7f && dSelf > 4f) continue; // guards stay near the cage instead of chasing everywhere
                 if (dSelf < best) { best = dSelf; target = e; }

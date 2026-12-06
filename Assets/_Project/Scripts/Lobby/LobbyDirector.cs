@@ -157,7 +157,6 @@ namespace CozyGame.Lobby
             Roster = FriendRoster.Instance;
             if (!Services.TryGet(out _state)) Services.Register(_state = new LobbyState());
             if (!Services.TryGet<IDialogueService>(out _)) Services.Register<IDialogueService>(new ScriptedDialogueService());
-            if (!Services.TryGet<IInviteService>(out _)) Services.Register<IInviteService>(new OfflineInviteService());
 
             // 2.5D diorama camera: orthographic, tilted down a little, sprites sorted by depth (Z).
             var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
@@ -185,6 +184,7 @@ namespace CozyGame.Lobby
             Weather.View = Room.WindowView;
             Weather.DoorView = Room.DoorwayView;
             Lighting = RoomLighting.Build(transform, Room.Lights);
+            Lighting.Look = _look;
             Lamp = new GameObject("LampSwitch").AddComponent<LampSwitch>();
             Lamp.Highlight = LobbyRoom.LampBox;
             Lamp.transform.SetParent(transform, false);

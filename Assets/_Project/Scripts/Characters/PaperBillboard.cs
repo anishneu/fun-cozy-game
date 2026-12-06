@@ -4,6 +4,10 @@ namespace CozyGame.Characters
 {
     public enum PaperView { Front, Side, Back }
 
+    /// <summary>Which way a walker is heading, seen from the camera (left and right are the same,
+    /// mirrored): straight toward it, diagonally toward it, across, diagonally away, straight away.</summary>
+    public enum WalkDir { Toward, TowardSide, Side, AwaySide, Away }
+
     /// <summary>
     /// Keeps a 2D sprite character facing the camera, mirrors it so it
     /// faces the direction its owner is moving on screen, and reports whether we see the
@@ -19,6 +23,10 @@ namespace CozyGame.Characters
 
         public int Facing { get; private set; } = 1;
         public PaperView View { get; private set; } = PaperView.Front;
+        /// <summary>The heading in eight directions (with the mirroring), for walks drawn that way.</summary>
+        public WalkDir Walk { get; private set; } = WalkDir.Toward;
+        /// <summary>When set, overrides <see cref="Walk"/> (galleries).</summary>
+        public WalkDir? ForceWalk;
         public Vector3 CameraRight { get; private set; } = Vector3.right;
 
         public void Refresh()
@@ -51,11 +59,23 @@ namespace CozyGame.Characters
                     PaperView.Back => toward < -leave ? PaperView.Back : toward > enter ? PaperView.Front : PaperView.Side,
                     _ => toward > enter ? PaperView.Front : toward < -enter ? PaperView.Back : PaperView.Side,
                 };
+                Walk = Heading(Walk, Mathf.Acos(Mathf.Clamp(toward, -1f, 1f)) * Mathf.Rad2Deg);
             }
             if (ForceView.HasValue) View = ForceView.Value;
+            if (ForceWalk.HasValue) Walk = ForceWalk.Value;
             int face = ForceFacing != 0 ? ForceFacing : Facing;
             var s = transform.localScale;
             transform.localScale = new Vector3(Mathf.Abs(s.x) * face, s.y, s.z);
+        }
+
+        /// <summary>The eight-way heading for an angle from "toward the camera" (0) to "away" (180):
+        /// 45 degree sectors, kept a few degrees past their edges so a diagonal doesn't flicker.</summary>
+        static WalkDir Heading(WalkDir now, float deg)
+        {
+            const float slack = 6f;
+            float lo = (int)now * 45f - 22.5f, hi = (int)now * 45f + 22.5f;
+            if (deg >= lo - slack && deg <= hi + slack) return now;
+            return (WalkDir)Mathf.Clamp(Mathf.RoundToInt(deg / 45f), 0, 4);
         }
 
         void LateUpdate() => Refresh();

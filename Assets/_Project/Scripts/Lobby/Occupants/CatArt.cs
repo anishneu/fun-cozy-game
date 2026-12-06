@@ -29,7 +29,7 @@ namespace CozyGame.Lobby
         static Sprite[] Many(params string[] names)
         {
             string key = string.Join(",", names);
-            if (Lists.TryGetValue(key, out var l)) return l;
+            if (Lists.TryGetValue(key, out var l) && System.Array.TrueForAll(l, x => x != null || ReferenceEquals(x, null))) return l;
             l = new Sprite[names.Length];
             for (int i = 0; i < names.Length; i++) l[i] = One(names[i]);
             Lists[key] = l;
@@ -38,8 +38,15 @@ namespace CozyGame.Lobby
 
         static Sprite One(string name)
         {
-            if (_frames == null) Load();
+            // (loaded again if Unity has destroyed the sprites since: see KitArt.Get)
+            if (_frames == null || Stale()) Load();
             return _frames.TryGetValue(name, out var s) ? s : _frames.TryGetValue("sit", out var d) ? d : null;
+        }
+
+        static bool Stale()
+        {
+            foreach (var s in _frames.Values) return s == null;
+            return false;
         }
 
         static void Load()

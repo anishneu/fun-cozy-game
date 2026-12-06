@@ -29,7 +29,7 @@ namespace CozyGame.NinjaSamurai
             var target = user.FindTarget(aim, maxRange, assistAngle);
             if (target != null) aim = Flat(target.transform.position - user.transform.position).normalized;
             user.Motor.FaceNow(aim);
-            user.Anim.PlayOneShot(CharacterPose.Throw, 0.3f);
+            user.Anim.PlayOneShot(CharacterPose.Throw, 0.4f);
             user.LastAttackAt = Time.time;
             user.Match.PlayNear(Sfx.Shuriken, user.transform.position);
             int n = Mathf.Max(1, count);

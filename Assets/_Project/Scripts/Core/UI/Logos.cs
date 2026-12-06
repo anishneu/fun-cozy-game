@@ -15,13 +15,16 @@ namespace CozyGame.Core
 
         public static Sprite Get(string name)
         {
-            if (Cache.TryGetValue(name, out var s)) return s;
+            // (rebuilt when Unity has destroyed it since: see KitArt.Get)
+            if (Cache.TryGetValue(name, out var s) && (s != null || ReferenceEquals(s, null))) return s;
             var tex = Resources.Load<Texture2D>("Art/Logos/" + name);
+            s = null;
             if (tex != null)
             {
                 tex.wrapMode = TextureWrapMode.Clamp;
                 s = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
                 s.name = "logo_" + name;
+                s.hideFlags = HideFlags.DontUnloadUnusedAsset;
             }
             Cache[name] = s;
             return s;

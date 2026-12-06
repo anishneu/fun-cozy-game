@@ -149,7 +149,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: CozyGame.NinjaSamurai::CozyGame.NinjaSamurai.NinjaSamuraiMatch
   RoundSeconds: 150
-  CageHp: 30
+  CageHp: 36
 --- !u!4 &795208460
 Transform:
   m_ObjectHideFlags: 0

@@ -14,9 +14,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: CozyGame.NinjaSamurai::CozyGame.NinjaSamurai.TeamLoadout
   team: 1
   displayName: Ninjas
-  maxHp: 90
+  maxHp: 180
   moveSpeed: 4.2
   respawnSeconds: 4
+  regenPerSecond: 6
   teamColor: {r: 0.45, g: 0.55, b: 0.95, a: 1}
   skills:
   - {fileID: 11400000, guid: 8b8718565c011f7428a09854ad750ff3, type: 2}

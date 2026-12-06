@@ -12,9 +12,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 39d487808cce1a244b82dd0b240e9c78, type: 3}
   m_Name: Samurai_Block
   m_EditorClassIdentifier: CozyGame.NinjaSamurai::CozyGame.NinjaSamurai.BlockSkill
-  displayName: Block
-  description: Guard: blocks hits from the front, bounces stars, and stuns anyone who strikes it.
-  cooldown: 2.5
-  duration: 1.2
+  displayName: Parry
+  description: 'Raise your guard. Time it as they strike to counter: they reel, your next Slash is a riposte, and stars fly back. Late, it still blocks.'
+  cooldown: 3
+  duration: 1
+  perfectWindow: 0.3
   maxCharges: 0
   hitsPerCharge: 3

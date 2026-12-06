@@ -13,13 +13,18 @@ MonoBehaviour:
   m_Name: Samurai_Slash
   m_EditorClassIdentifier: CozyGame.NinjaSamurai::CozyGame.NinjaSamurai.MeleeSkill
   displayName: Slash
-  description: Heavy katana swing at the enemy in front.
+  description: 'Heavy katana combo. The third cut plants your feet (unflinching) and cleaves all around. After a perfect parry: an instant riposte.'
   cooldown: 0.7
-  damage: 24
+  damage: 14
   range: 2.3
   arc: 140
   knockback: 6
   cageDamage: 0
   lunge: 1.2
+  finisherMultiplier: 1.8
+  finisherArc: 240
+  finisherStun: 0.35
+  finisherWindup: 0.22
+  riposteMultiplier: 1.3
   maxCharges: 0
   hitsPerCharge: 3

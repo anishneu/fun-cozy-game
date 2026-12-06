@@ -14,6 +14,9 @@ namespace CozyGame.Core
         public ColorAdjustments Color;
         public Vignette Vignette;
 
+        /// <summary>The color filter the grading puts over the whole picture right now.</summary>
+        public UnityEngine.Color Filter => Color != null ? Color.colorFilter.value : UnityEngine.Color.white;
+
         /// <summary>Overall color tint + exposure (used for weather moods).</summary>
         public void SetTint(UnityEngine.Color filter, float exposure)
         {

@@ -13,11 +13,16 @@ MonoBehaviour:
   m_Name: Samurai_WarCry
   m_EditorClassIdentifier: CozyGame.NinjaSamurai::CozyGame.NinjaSamurai.WarCrySkill
   displayName: War Cry
-  description: Speed up and heal nearby allies.
-  cooldown: 16
+  description: Allies nearby are healed, faster, and take less damage. Enemies nearby are slowed, and smoke or bushes cannot hide them.
+  cooldown: 14
   radius: 8
-  speedBoost: 1.3
+  speedBoost: 1.25
   duration: 4
-  heal: 15
+  heal: 20
+  damageTaken: 0.7
+  resolveSeconds: 5
+  enemySlow: 0.7
+  slowSeconds: 2
+  revealSeconds: 4
   maxCharges: 0
   hitsPerCharge: 3

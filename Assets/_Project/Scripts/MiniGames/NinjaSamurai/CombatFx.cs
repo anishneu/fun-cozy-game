@@ -130,17 +130,29 @@ namespace CozyGame.NinjaSamurai
         /// <summary>A copy of the character's current frame that fades where it stood (dash, dodge, charge).</summary>
         public static void Afterimage(Fighter f, Color color)
         {
-            var src = f.Visual != null ? f.Visual.FrameRenderer : null;
-            if (src == null || src.sprite == null) return;
+            if (f.Visual == null) return;
+            // a still copy of every part of the rig, in its own sorting group so the parts layer as they do on the fighter
             var go = new GameObject("Afterimage");
-            go.transform.SetPositionAndRotation(src.transform.position, src.transform.rotation);
-            go.transform.localScale = src.transform.lossyScale;
-            var sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = src.sprite;
-            sr.color = color;
-            sr.sortingOrder = src.sortingOrder - 1;
+            go.transform.SetPositionAndRotation(f.Visual.Paper.position, f.Visual.Paper.rotation);
+            var group = go.AddComponent<UnityEngine.Rendering.SortingGroup>();
+            group.sortingOrder = -1;
+            var parts = new List<SpriteRenderer>();
+            foreach (var src in f.Visual.Renderers)
+            {
+                var p = new GameObject(src.name);
+                p.transform.SetParent(go.transform, false);
+                p.transform.SetPositionAndRotation(src.transform.position, src.transform.rotation);
+                p.transform.localScale = src.transform.lossyScale;
+                var sr = p.AddComponent<SpriteRenderer>();
+                sr.sprite = src.sprite;
+                sr.color = color;
+                sr.sortingOrder = src.sortingOrder;
+                parts.Add(sr);
+            }
+            if (parts.Count == 0) { Object.Destroy(go); return; }
             var fx = go.AddComponent<Fx>();
-            fx.Renderer = sr;
+            fx.Renderer = parts[0];
+            fx.Parts = parts.ToArray();
             fx.Life = 0.28f;
             fx.Color = color;
             fx.KeepRotation = true;
@@ -152,6 +164,34 @@ namespace CozyGame.NinjaSamurai
             var fx = Make("FloorRing", RingSprite, pos + Vector3.up * 0.06f, radius * 2f * 0.3f, color, life);
             fx.Flat = true;
             fx.Grow = 1f / 0.3f - 1f;
+        }
+
+        /// <summary>A heavy strike gathering: a faint ring at its reach, and a second ring that fills out
+        /// to meet it over <paramref name="seconds"/> (when they meet, the blade lands). Wide arcs
+        /// (a cleave) read as the whole circle; the inner ring leans toward <paramref name="dir"/>.</summary>
+        public static void Telegraph(Vector3 pos, Vector3 dir, float reach, float arc, Color color, float seconds)
+        {
+            dir.y = 0f;
+            var at = pos + Vector3.up * 0.07f + (arc < 200f && dir.sqrMagnitude > 0.01f ? dir.normalized * reach * 0.35f : Vector3.zero);
+            float outerSize = (arc < 200f ? reach * 1.3f : reach * 2f);
+            var outer = Make("TelegraphEdge", RingSprite, at, outerSize, new Color(color.r, color.g, color.b, color.a * 0.55f), seconds + 0.05f);
+            outer.KeepRotation = true;
+            outer.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            var fill = Make("TelegraphFill", RingSprite, at, outerSize * 0.2f, color, seconds + 0.05f);
+            fill.Flat = true;
+            fill.Grow = 4f;   // 0.2 -> 1.0 of the edge by the time it lands
+        }
+
+        /// <summary>A shout or a slam: a fast double ring and a burst of sparks at the feet.</summary>
+        public static void Shockwave(Vector3 pos, float radius, Color color)
+        {
+            FloorRing(pos, radius, color, 0.45f);
+            FloorRing(pos, radius * 0.6f, new Color(1f, 1f, 1f, color.a * 0.7f), 0.3f);
+            for (int i = 0; i < 6; i++)
+            {
+                float a = i * 60f * Mathf.Deg2Rad;
+                Hit(pos + new Vector3(Mathf.Cos(a), 0.4f, Mathf.Sin(a)) * radius * 0.5f, color, 0.6f);
+            }
         }
 
         /// <summary>A lasting floor marker (the player's target): call Place every frame, it hides when not placed.</summary>
@@ -173,6 +213,8 @@ namespace CozyGame.NinjaSamurai
         public sealed class Fx : MonoBehaviour
         {
             public SpriteRenderer Renderer;
+            /// <summary>More renderers that fade with it (an afterimage of a whole rig).</summary>
+            public SpriteRenderer[] Parts;
             public float Life = 0.2f, BaseScale = 1f, Grow, Roll;
             public bool Flat, Flip, KeepRotation;
             public Color Color;
@@ -194,6 +236,7 @@ namespace CozyGame.NinjaSamurai
                 var c = Color;
                 c.a *= 1f - k * k;
                 Renderer.color = c;
+                if (Parts != null) foreach (var p in Parts) p.color = c;
             }
         }
     }

@@ -1,6 +1,6 @@
 # Cozy Central: A Cozy Lobby with Racing & Dojo Mini-Games
 
-> **Status:** Single-player, playable from start to finish (character creator → lobby → both mini-games → back). Online play (Phase 5) is not started yet.
+> **Status:** ✅ Complete. A finished single-player game, playable from start to finish: character creator → lobby → both mini-games → back to the lobby.
 
 Cozy Central is a cozy 2.5D game made in Unity. You hang out in a painted living room while friends come and go. They chat, drink coffee, nap on the sofa, comment on the weather and pet the cat. When it's game night, you pick a game on the TV and play one of two 3D mini-games: **Alpine Racing** (kart racing) or **Covet the Crown** (ninjas vs samurai). Your character is the same everywhere.
 
@@ -8,7 +8,7 @@ Cozy Central is a cozy 2.5D game made in Unity. You hang out in a painted living
 
 **Author:** Anish Kuila
 
-**Live demo:** none yet. Open the project in Unity and press Play (see [Quickstart](#quickstart)).
+**Play it:** open the project in Unity and press Play (see [Quickstart](#quickstart)).
 
 > 📖 **Deep dive:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the systems fit together: scene flow, services, the lobby sim, the room labels, and both mini-games.
 
@@ -74,7 +74,7 @@ Bootstrap ──► Character creator (first launch) ──► Lobby (the drawin
 | Lobby sim | Friend roster, activity spots, scripted dialogue behind `IDialogueService` | ✅ (LLM swap point ready) |
 | Kart | Arcade physics, drifting, items, AI with rubber-banding, standings HUD, minimap | ✅ |
 | Ninja vs Samurai | Fighter controllers, skills and loadouts, bots, cage / crown / gate rules | ✅ |
-| Networking | Netcode for GameObjects + Relay join codes behind `IInviteService` | ⏳ Phase 5, not started |
+| Players | Single-player: NPC friends in the lobby, AI racers and fighters in the mini-games | ✅ |
 
 The code is split into seven assemblies: `Core` (services, scenes, UI kits, audio, save), `Characters`, `Lobby`, `MiniGames` (shared match code), `Kart`, `NinjaSamurai` and `Editor`. The mini-games depend on `Core` and `Characters`, never on `Lobby`. Matches are started with a `MatchRequest` and hand a `MatchResult` back.
 
@@ -143,7 +143,7 @@ Every key can be changed in **Settings > Controls**: double-click a key, press t
 - If someone is in the seat you want, E asks them to scoot over.
 - The bar at the top shows the weather and time of day, and who's over (click it for who's in the room and what they're doing).
 - Click your card in the top-left for your profile.
-- The **front door** has your invite code (a preview until Phase 5), joining with a code, and calling an NPC friend over.
+- The **front door** calls an NPC friend over.
 
 ### Alpine Racing
 
@@ -175,9 +175,9 @@ Every key can be changed in **Settings > Controls**: double-click a key, press t
 | Team | Skills | Ultimate | Goal |
 |---|---|---|---|
 | Ninjas | Strike (cracks the cage), Shuriken (3 stars; 2 hits earn one back), Dash (untouchable burst), Smoke Bomb | **Shadow Flurry:** blink behind up to three enemies and cut each | Break the cage, grab the crown, carry it to a green gate |
-| Samurai | Slash, Block (stops hits, bounces stars, stuns attackers), Charge, War Cry | **Iaijutsu:** a moment in stance, then a great circular cut that stuns | Hold out until the 2:30 timer ends |
+| Samurai | Slash, Block (stops hits, bounces stars, stuns attackers), Charge, War Cry | **Iaijutsu:** a moment in stance, then a great circular cut that stuns | Hold out until the 2:30 timer ends (if the crown is still in play then, up to 30 s of overtime until it's back on its pedestal) |
 
-Onigiri around the dojo heal 35. Bushes hide you unless an enemy gets close. Swings lock on to the enemy in front (a red ring marks it).
+Ninjas fight in the painted ninja costume: the drawn walks, the three cuts of the combo and the shuriken throw come straight from the sheets. Moves the sheets have no drawing for (the guard, the war cry, being dazed, carrying the crown overhead, the charge and getting knocked down) use bones: the painted idle frame is cut into body, upper arms and forearms, which turn at the shoulders and elbows. Male samurai wear the same painted sheet as a samurai: a red lacquered face mask (menpo) painted over the cloth mask and a red headband, with a katana. Female samurai are rigged: your painted head on a jointed body in samurai armor (hakama, chest plate, shoulder guards) in the team color. Ninjas have 170 HP and samurai 230, so a fight takes a few combos. Onigiri around the dojo heal 60. Bushes hide you unless an enemy gets close. Swings lock on to the enemy in front (a red ring marks it).
 
 After a match: **Play again** (same players and teams, straight into the match) or **Menu** (back to the game's menu, where Back to lobby is).
 
@@ -226,7 +226,7 @@ fun-cozy-game/
 │   │   ├── Art/           Lobby, People, Cat, Logos (painted art)
 │   │   └── Data/          LobbyConfig, FriendRoster, CharacterOptions, Kart/, NinjaSamurai/
 │   └── Scripts/
-│       ├── Core/          Audio, Bootstrap, Data, Debug (smoke runner), Input, Nav, Net,
+│       ├── Core/          Audio, Bootstrap, Data, Debug (smoke runner), Input, Nav,
 │       │                  Profile, Rendering, Save, Scenes, Services, Session, Settings, UI
 │       ├── Characters/    Character look, animator, creator
 │       ├── Lobby/         Data, Dialogue, Occupants (friends, player, cat), Room, UI
@@ -241,29 +241,27 @@ fun-cozy-game/
 
 ## Status
 
-| Phase | State |
+**Complete.** Every planned part of the game is done:
+
+| Part | State |
 |---|---|
-| 0 Foundation | ✅ Done |
-| 1 Character + creator | ✅ Done (male and female looks, recolored per player) |
-| 2 Lobby social sim | ✅ Done (scripted dialogue; `IDialogueService` is the LLM swap point) |
-| 3 Kart | ✅ Done (1 track, 4 items, AI with rubber-banding) |
-| 4 Ninja vs Samurai | ✅ Done (bots, 4 skills per team, cage / crown / gate rules) |
-| 5 Networking | ⏳ **Not started.** Needs the project linked to Unity Cloud (see below) |
-| 6 Polish | 🔄 Illustrated lofi look (characters, cat, room, weather, creator, UI); music and sound effects synthesized in code |
+| Foundation (services, scenes, save, input, UI kits) | ✅ Done |
+| Character + creator (male and female looks, recolored per player) | ✅ Done |
+| Lobby social sim (friends, spots, dialogue, weather, time of day, the cat, the lamp) | ✅ Done |
+| Alpine Racing (1 track, 4 items, AI with rubber-banding) | ✅ Done |
+| Covet the Crown (bots, 4 skills per team, ultimates, cage / crown / gate rules) | ✅ Done |
+| Polish (illustrated lofi look, a theme per mini-game, music and sound effects) | ✅ Done |
 
-### Phase 5 needs you first
-
-Online play (real friends through the door) will use Netcode for GameObjects + Unity Multiplayer Services (Relay join codes). Before that work can start, in the Unity editor go to **Edit → Project Settings → Services**, sign in, create or link a Unity Cloud project (free tier), and turn on Relay. The code is ready for it: `IInviteService` is the door's swap point.
+Cozy Central is single-player by design: your friends in the room are NPCs, and the other racers and fighters are bots. Online play is not planned.
 
 ---
 
 ## Limitations
 
-- **Single-player only.** Friends in the lobby are NPCs, and other racers and fighters are bots. Invite codes are a preview until Phase 5.
-- **Scripted dialogue.** Friends' lines come from their roster assets; an LLM can be plugged in behind `IDialogueService` later.
-- **One kart track and one dojo.** Both are still simple 3D; only the characters and the lobby use painted art.
-- **Placeholder audio.** Music and sound effects are synthesized; recorded tracks or samples could replace them where `Audio` builds its clips.
-- **Custom art is optional.** Hand-painted sprites can replace any generated piece at the same world size and pivot: a `LobbyArt` member (1/40 m drawing units), `PeopleArt` frames (centimeters, feet at the origin) or `CatArt` frames.
+- **Single-player.** Friends in the lobby are NPCs, and the other racers and fighters are bots.
+- **Scripted dialogue.** Friends' lines come from their roster assets (`IDialogueService` keeps them in one place).
+- **One kart track and one dojo.** Both are simple 3D; the characters and the lobby use painted art.
+- **Synthesized audio.** Music and sound effects are made in code, not recorded.
 - **Tested on Windows** in the editor and through the batch-mode smoke test.
 
 ---
