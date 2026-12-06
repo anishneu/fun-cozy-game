@@ -1,0 +1,30 @@
+name: Checks
+
+# Fast checks that need no Unity license: .meta files, build scenes, doc links, file sizes.
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  project:
+    name: Project checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check .meta files, scenes, links and sizes
+        run: python .github/scripts/check_project.py
