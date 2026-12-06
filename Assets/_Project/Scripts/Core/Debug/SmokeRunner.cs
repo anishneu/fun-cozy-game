@@ -34,7 +34,10 @@ namespace CozyGame.Core
                 Debug.Log("[Smoke] ERROR seen: " + message);
             }
             if (message.StartsWith("[Results]")) _results++;
+            if (message.StartsWith("[DojoEnd]")) _lastDojoEnd = message;
         }
+
+        string _lastDojoEnd;
 
         IEnumerator Start()
         {
@@ -43,6 +46,37 @@ namespace CozyGame.Core
 
             yield return new WaitForSecondsRealtime(0.5f); // let the Bootstrap scene start its first load
             yield return WaitIdle(loader);
+
+            // Dojo balance sim ("-cozyDojoSim <rounds>"): bot-vs-bot rounds of Ninja vs Samurai
+            // (alternating which side the autopiloted "player" is on), fast-forwarded, with a tally.
+            {
+                var argv0 = System.Environment.GetCommandLineArgs();
+                int simAt = System.Array.IndexOf(argv0, "-cozyDojoSim");
+                if (simAt >= 0)
+                {
+                    int rounds = simAt + 1 < argv0.Length && int.TryParse(argv0[simAt + 1], out var rv) ? rv : 10;
+                    if (!profiles.HasProfile) profiles.Save(PlayerProfile.CreateNew("Smokey"));
+                    int ninja = 0, samurai = 0;
+                    for (int r = 0; r < rounds; r++)
+                    {
+                        var req = new MatchRequest { game = MiniGame.NinjaSamurai, localTeam = r % 2 == 0 ? Team.Ninja : Team.Samurai, skipMenu = true };
+                        req.participants.Add(Participant.FromProfile(profiles.Current));
+                        _lastDojoEnd = null;
+                        yield return Visit(loader, SceneId.NinjaSamurai, req, 6f, 0f);
+                        yield return WaitFor(() => _lastDojoEnd != null, 240f);
+                        string end = _lastDojoEnd ?? "[DojoEnd] winner=None (timed out)";
+                        if (end.Contains("winner=Ninja")) ninja++;
+                        else if (end.Contains("winner=Samurai")) samurai++;
+                        Debug.Log($"[Sim] round {r + 1}/{rounds}: {end}");
+                    }
+                    Debug.Log($"[Sim] DONE rounds={rounds} ninjaWins={ninja} samuraiWins={samurai} errors={_errors}");
+                    Time.timeScale = 1f;
+#if UNITY_EDITOR
+                    UnityEditor.EditorApplication.Exit(_errors == 0 ? 0 : 1);
+#endif
+                    yield break;
+                }
+            }
 
             // Key test ("-cozyKeyTest"): play the dojo yourself and press 1-4 and Space on a virtual keyboard, near an enemy, with screenshots.
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-cozyKeyTest") >= 0)
@@ -117,6 +151,7 @@ namespace CozyGame.Core
 
             yield return Visit(loader, SceneId.Lobby, null, 4f, 6f);
             yield return Shot("2_lobby_sunny");
+            yield return Clip("lobby", 90);
             // Mood tour ("-cozyMoodTour"): every time of day in every weather, one screenshot each.
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-cozyMoodTour") >= 0)
             {
@@ -208,6 +243,7 @@ namespace CozyGame.Core
             yield return Shot("4a_kart_grid");
             yield return new WaitForSecondsRealtime(4f);
             yield return Shot("4_kart");
+            yield return Clip("kart", 90);
             // an item: the slot pops in under the timer while the roulette spins
             foreach (var mb in Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
                 if (mb.GetType().Name == "KartController" && Equals(mb.GetType().GetField("IsLocal")?.GetValue(mb), true)) mb.SendMessage("SmokeGiveItem");
@@ -239,6 +275,11 @@ namespace CozyGame.Core
             MenuPage("ninja");
             yield return new WaitForSecondsRealtime(4f);
             yield return Shot("6_dojo");
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-cozyClips") >= 0)
+            {
+                yield return new WaitForSecondsRealtime(7f);   // into the fight at the cage
+                yield return Clip("dojo", 105);
+            }
             yield return WaitFor(() => _results > before, 150f);
             yield return new WaitForSecondsRealtime(0.5f);
             yield return Shot("7_dojo_results");
@@ -351,6 +392,43 @@ namespace CozyGame.Core
                 cam.aspect = W / (float)H;
             }
             if (cameraX.HasValue) { var p = cam.transform.position; cam.transform.position = new Vector3(cameraX.Value, p.y, p.z); }
+            RenderWithUi(cam, rt);
+            Save(rt, args[i + 1], name);
+        }
+
+        /// <summary>
+        /// Records a short clip for the README when "-cozyClips &lt;folder&gt;" is passed: <paramref name="frames"/>
+        /// frames at <paramref name="fps"/> (game time is locked to that rate, so the clip plays smoothly even
+        /// though saving each frame is slow), as &lt;folder&gt;/&lt;name&gt;/f000.png ...
+        /// </summary>
+        IEnumerator Clip(string name, int frames, int fps = 15)
+        {
+            var args = System.Environment.GetCommandLineArgs();
+            int i = System.Array.IndexOf(args, "-cozyClips");
+            if (i < 0 || i + 1 >= args.Length) yield break;
+            string folder = System.IO.Path.Combine(args[i + 1], name);
+            int before = Time.captureFramerate;
+            float scale = Time.timeScale;
+            Time.captureFramerate = fps;
+            Time.timeScale = 1f;   // the matches run fast-forwarded on autopilot; clips play at real speed
+            for (int f = 0; f < frames; f++)
+            {
+                yield return null;
+                var cam = Camera.main;
+                if (cam == null) break;
+                var rt = new RenderTexture(960, 540, 24);
+                cam.aspect = 960f / 540f;
+                RenderWithUi(cam, rt);
+                Save(rt, folder, "f" + f.ToString("000"), quiet: true);
+            }
+            Time.captureFramerate = before;
+            Time.timeScale = scale;
+            Debug.Log("[Smoke] Clip " + name);
+        }
+
+        /// <summary>Renders the camera and the overlay UI into <paramref name="rt"/>.</summary>
+        static void RenderWithUi(Camera cam, RenderTexture rt)
+        {
             WorldUI.Instance?.UpdateLabels();   // labels follow this frame's positions
 
             var canvases = FindObjectsByType<Canvas>(FindObjectsSortMode.None);
@@ -371,11 +449,9 @@ namespace CozyGame.Core
             cam.ResetAspect();
             for (int c = 0; c < canvases.Length; c++)
                 if (canvases[c] != null && canvases[c].isRootCanvas) canvases[c].renderMode = modes[c];
-
-            Save(rt, args[i + 1], name);
         }
 
-        static void Save(RenderTexture rt, string folder, string name)
+        static void Save(RenderTexture rt, string folder, string name, bool quiet = false)
         {
             var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
             var active = RenderTexture.active;
@@ -387,7 +463,8 @@ namespace CozyGame.Core
             System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder, name + ".png"), tex.EncodeToPNG());
             Destroy(tex);
             rt.Release();
-            Debug.Log("[Smoke] Screenshot " + name);
+            Destroy(rt);
+            if (!quiet) Debug.Log("[Smoke] Screenshot " + name);
         }
 
         static IEnumerator WaitIdle(SceneLoader loader)

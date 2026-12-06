@@ -28,6 +28,17 @@ namespace CozyGame.NinjaSamurai
         public bool Playing => _phase == Phase.Playing;
         public Team LocalTeam { get; private set; }
         public float TimeLeft { get; private set; }
+        /// <summary>The clock ran out with the crown still in play (see UpdateTimeUp).</summary>
+        public bool Overtime { get; private set; }
+        public const float OvertimeSeconds = 30f;
+        float _overtimeLeft;
+        /// <summary>Balance stats for the round (logged as "[DojoEnd]" when it ends).</summary>
+        public readonly float[] DamageDealt = new float[3];
+        /// <summary>Damage by team and source: [team, 0] ultimate/other, [team, 1..4] skill slots.</summary>
+        public readonly float[,] DamageBySource = new float[3, 5];
+        float _cageBrokenAt = -1f;
+        int _crownGrabs, _crownReturns;
+        float Elapsed => RoundSeconds - TimeLeft + (Overtime ? OvertimeSeconds - _overtimeLeft : 0f);
 
         Phase _phase = Phase.Menu;
         GameMenu _menu;
@@ -572,12 +583,33 @@ namespace CozyGame.NinjaSamurai
             {
                 TimeLeft -= Time.deltaTime;
                 UpdateCrownRules();
-                if (_phase == Phase.Playing && TimeLeft <= 0f)
-                    End(Team.Samurai, "Time's up. The crown is safe!");
+                if (_phase == Phase.Playing && TimeLeft <= 0f) UpdateTimeUp();
             }
             UpdateHud();
             for (int i = _feedItems.Count - 1; i >= 0; i--)
                 if (Time.time > _feedItems[i].until) { Destroy(_feedItems[i].go); _feedItems.RemoveAt(i); }
+        }
+
+        /// <summary>
+        /// The clock ran out. With the crown still in play (carried, or on the floor), overtime: the
+        /// round goes on until the crown escapes (ninjas win) or is back on its pedestal or the
+        /// overtime runs out (samurai win). Otherwise the samurai win now.
+        /// </summary>
+        void UpdateTimeUp()
+        {
+            if (!Overtime)
+            {
+                if (Crown.Current == Crown.State.OnPedestal) { End(Team.Samurai, "Time's up. The crown is safe!"); return; }
+                Overtime = true;
+                _overtimeLeft = OvertimeSeconds;
+                _banner.Show("Overtime!", 1.6f, 110);
+                Audio.Play(Sfx.BeepGo, 1f, 0.8f, 0f);
+                Announce("Overtime: the crown is still in play!");
+                return;
+            }
+            _overtimeLeft -= Time.deltaTime;
+            if (Crown.Current == Crown.State.OnPedestal) End(Team.Samurai, "Overtime: the crown is back on its pedestal!");
+            else if (_overtimeLeft <= 0f) End(Team.Samurai, "Overtime ran out. The crown never left the dojo!");
         }
 
         void UpdateCrownRules()
@@ -598,9 +630,11 @@ namespace CozyGame.NinjaSamurai
                 var d = f.transform.position - Crown.Position;
                 d.y = 0;
                 if (d.magnitude > 1.7f) continue;
-                if (f.Team == Team.Ninja && (Crown.Current == Crown.State.Dropped || !Cage.Intact))
+                // (a reeling ninja can't snatch it: a charge that knocks it loose isn't undone in a blink)
+                if (f.Team == Team.Ninja && !f.IsStunned && (Crown.Current == Crown.State.Dropped || !Cage.Intact))
                 {
                     Crown.PickUp(f);
+                    _crownGrabs++;
                     Audio.Play(Sfx.CrownGrab);
                     Announce($"{f.Info.displayName} grabbed the crown!");
                     _banner.Show(f.Team == LocalTeam ? "Run for a gate!" : "Stop the thief!", 2f, 80);
@@ -609,10 +643,34 @@ namespace CozyGame.NinjaSamurai
                 if (f.Team == Team.Samurai && Crown.Current == Crown.State.Dropped)
                 {
                     Crown.ReturnToPedestal();
+                    _crownReturns++;
                     Announce($"{f.Info.displayName} returned the crown.");
+                    // a broken cage partly reseals around the returned crown: the ninjas must crack it again
+                    if (!Cage.Intact)
+                    {
+                        Cage.Reseal(CageResealFraction);
+                        _banner.Show(LocalTeam == Team.Samurai ? "The cage reseals!" : "They resealed the cage!", 1.6f, 80);
+                    }
                     return;
                 }
             }
+        }
+
+        /// <summary>A returned crown reseals a broken cage with this share of its strength.</summary>
+        public const float CageResealFraction = 0.3f;
+
+        /// <summary>A samurai charge bowled the carrier over: the crown flies a few steps ahead and
+        /// lands on the floor (any samurai who touches it sends it home).</summary>
+        public void KnockCrownLoose(Fighter carrier, Fighter by, Vector3 dir)
+        {
+            if (Crown.Carrier != carrier) return;
+            dir.y = 0f;
+            var at = carrier.transform.position + (dir.sqrMagnitude > 0.01f ? dir.normalized : carrier.transform.forward) * 2.2f;
+            if (UnityEngine.AI.NavMesh.Raycast(carrier.transform.position, at, out var edge, UnityEngine.AI.NavMesh.AllAreas)) at = edge.position;
+            Crown.Drop(at);
+            Audio.Play(Sfx.CrownGrab, 0.8f);
+            Announce($"{by.Info.displayName} knocked the crown loose!");
+            if (carrier.IsLocal || by.IsLocal) _banner.Show(by.IsLocal ? "Knocked it loose!" : "You lost the crown!", 1.4f, 80);
         }
 
         public void OnFighterDown(Fighter f, Fighter by)
@@ -627,6 +685,7 @@ namespace CozyGame.NinjaSamurai
 
         public void OnCageBroken(Fighter by)
         {
+            _cageBrokenAt = Elapsed;
             _banner.Show("The cage is broken!", 2f, 80);
             Audio.Play(Sfx.CageBreak);
             Announce(by != null ? $"{by.Info.displayName} shattered the cage!" : "The cage shattered!");
@@ -647,8 +706,8 @@ namespace CozyGame.NinjaSamurai
 
         void UpdateHud()
         {
-            _timer.text = MatchSetup.FormatTime(Mathf.Max(0, TimeLeft)).Split('.')[0];
-            _timer.color = TimeLeft < 20f ? HudKit.Hot : HudKit.Paper;
+            _timer.text = Overtime ? $"OT {Mathf.CeilToInt(Mathf.Max(0f, _overtimeLeft))}" : MatchSetup.FormatTime(Mathf.Max(0, TimeLeft)).Split('.')[0];
+            _timer.color = Overtime ? Color.Lerp(HudKit.Hot, HudKit.Gold, Mathf.PingPong(Time.time * 2f, 1f)) : TimeLeft < 20f ? HudKit.Hot : HudKit.Paper;
 
             string crownState = Crown.Current switch
             {
@@ -656,7 +715,9 @@ namespace CozyGame.NinjaSamurai
                 Crown.State.Carried => $"{Crown.Carrier.Info.displayName} has the crown!",
                 _ => "The crown is on the floor!",
             };
-            _objective.text = (LocalTeam == Team.Ninja ? "Steal it, reach a green gate   /   " : "Guard it until time runs out   /   ") + crownState;
+            _objective.text = Overtime
+                ? (LocalTeam == Team.Ninja ? "OVERTIME: get the crown out!   /   " : "OVERTIME: put the crown back!   /   ") + crownState
+                : (LocalTeam == Team.Ninja ? "Steal it, reach a green gate   /   " : "Guard it until time runs out   /   ") + crownState;
 
             foreach (var kv in _rosterPortraits)
             {
@@ -748,6 +809,8 @@ namespace CozyGame.NinjaSamurai
             if (_noticeRoot.gameObject.activeSelf && Time.time > _noticeUntil) _noticeRoot.gameObject.SetActive(false);
         }
 
+        string Sources(Team t) => string.Join("/", Enumerable.Range(0, 5).Select(i => DamageBySource[(int)t, i].ToString("0")));
+
         void End(Team winner, string reason)
         {
             if (_phase == Phase.Over) return;
@@ -757,6 +820,10 @@ namespace CozyGame.NinjaSamurai
             foreach (var f in Fighters) f.Steering.Stop();
 
             bool won = winner == LocalTeam;
+            int nDowns = Fighters.Where(f => f.Team == Team.Ninja).Sum(f => f.Downs), sDowns = Fighters.Where(f => f.Team == Team.Samurai).Sum(f => f.Downs);
+            Debug.Log($"[DojoEnd] winner={winner} t={Elapsed:0} cage={(_cageBrokenAt < 0f ? "held" : _cageBrokenAt.ToString("0"))} grabs={_crownGrabs} returns={_crownReturns} " +
+                      $"ninjaDowns={nDowns} samuraiDowns={sDowns} dmgByNinja={DamageDealt[(int)Team.Ninja]:0} dmgBySamurai={DamageDealt[(int)Team.Samurai]:0} reason=\"{reason}\" " +
+                      $"ninjaBySource={Sources(Team.Ninja)} samuraiBySource={Sources(Team.Samurai)}");
             var result = new MatchResult
             {
                 game = MiniGame.NinjaSamurai,

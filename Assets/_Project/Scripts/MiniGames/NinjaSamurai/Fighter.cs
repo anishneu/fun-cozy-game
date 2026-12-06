@@ -17,8 +17,10 @@ namespace CozyGame.NinjaSamurai
         public NinjaSamuraiMatch Match;
         public bool IsLocal;
 
-        public CharacterVisual Visual { get; private set; }
-        public CharacterAnimator Anim { get; private set; }
+        /// <summary>The figure: the painted ninja sheet (ninjas, and male samurai wearing it with a
+        /// lacquered samurai mask), or the rig in samurai armor (female samurai).</summary>
+        public IFigure Visual { get; private set; }
+        public IFigureAnimator Anim { get; private set; }
         public CharacterMotor Motor { get; private set; }
         public AgentSteering Steering { get; private set; }
 
@@ -37,6 +39,8 @@ namespace CozyGame.NinjaSamurai
         public float TrailUntil;
         /// <summary>Dodge (Space): a quick hop with a moment untouchable, on a short cooldown.</summary>
         public const float DodgeCooldown = 1.3f;
+        /// <summary>The crown is heavy: its carrier moves at this fraction of their speed.</summary>
+        public const float CrownCarrySpeed = 0.72f;
         public float DodgeReadyAt { get; private set; }
         public bool Dodging => Time.time < _dodgeUntil;
         public float RespawnAt { get; private set; }
@@ -48,8 +52,26 @@ namespace CozyGame.NinjaSamurai
         public bool CarryingCrown => Match.Crown != null && Match.Crown.Carrier == this;
         public bool InSmoke => SmokeCloud.Contains(transform.position);
         public bool InBush => BushPatch.Contains(transform.position);
-        /// <summary>In smoke or a bush: enemies further than a few meters can't spot this fighter.</summary>
-        public bool Hidden => InSmoke || InBush;
+        /// <summary>In smoke or a bush: enemies further than a few meters can't spot this fighter
+        /// (unless a samurai war cry has revealed them).</summary>
+        public bool Hidden => (InSmoke || InBush) && !Revealed;
+
+        // ---- status effects (the samurai kit leans on these) ----
+        /// <summary>Unflinching (a samurai's heavy wind-up, a charge): hits still hurt, but don't knock back or stun.</summary>
+        public float ArmorUntil;
+        public bool HasArmor => Time.time < ArmorUntil;
+        /// <summary>When the guard went up, and how long its opening "perfect parry" window lasts.</summary>
+        public float GuardStartedAt = -10f, PerfectWindow = 0.3f;
+        /// <summary>Guard raised just now: a sword is countered hard, a thrown star flies back.</summary>
+        public bool PerfectGuard => IsBlocking && Time.time - GuardStartedAt <= PerfectWindow;
+        /// <summary>A perfect parry readies a riposte: the next swing lands as a heavy counter-cut.</summary>
+        public float RiposteUntil;
+        /// <summary>A war cry rang out: smoke and bushes don't hide this fighter until then.</summary>
+        public float RevealedUntil;
+        public bool Revealed => Time.time < RevealedUntil;
+        /// <summary>War cry resolve: damage taken is multiplied by ResistMult until then.</summary>
+        public float ResistUntil, ResistMult = 1f;
+        public bool Resolute => Time.time < ResistUntil;
 
         /// <summary>The ultimate meter (0..1): fills from damage dealt (and a little from damage taken).</summary>
         public float Ult;
@@ -62,7 +84,17 @@ namespace CozyGame.NinjaSamurai
         public float ExtraCooldown;
         public Vector3 Chest => transform.position + Vector3.up * (Visual != null ? Visual.TotalHeight * 0.58f : 1.1f);
 
-        float _speedBuff = 1f, _speedBuffUntil, _chargeUntil, _chargeDamage, _chargeKnock, _flashUntil, _dodgeUntil, _nextGhost;
+        float _speedBuff = 1f, _speedBuffUntil, _chargeUntil, _chargeDamage, _chargeKnock, _chargeStun, _flashUntil, _dodgeUntil, _nextGhost;
+        float _slowMult = 1f, _slowUntil, _lastHurtAt = -10f, _chainUntil;
+        int _chain;
+
+        /// <summary>Pacing: hits that pile onto one fighter in quick succession (a gang-up, a full
+        /// combo) each deal a little less, down to this fraction, so nobody melts in an instant.</summary>
+        public const float ChainStep = 0.12f, ChainFloor = 0.55f, ChainWindow = 1.1f;
+        /// <summary>Out of the fight for this long: health trickles back (TeamLoadout.regenPerSecond).</summary>
+        public const float RegenDelay = 4f;
+        /// <summary>Damage dealt (or taken) that fills the ultimate meter once.</summary>
+        public const float UltFromDealt = 360f, UltFromTaken = 600f;
         int _chargeSlot = -1;
         readonly HashSet<Fighter> _chargeHits = new();
         WorldLabel _tag, _bar;
@@ -84,18 +116,36 @@ namespace CozyGame.NinjaSamurai
             f.Loadout = TeamLoadout.Load(team);
             f.Hp = f.MaxHp;
 
-            f.Visual = CharacterVisual.Create(go.transform, Costume(info.appearance, team));
-            f.Anim = go.AddComponent<CharacterAnimator>();
-            f.Anim.Visual = f.Visual;
+            if (UsesRig(info.appearance, team))
+            {
+                // female samurai: the rig in samurai armor under the player's painted head
+                var body = RigBody.Create(go.transform, RigLook.From(info.appearance, RigOutfit.Samurai, f.Loadout.teamColor));
+                var rig = go.AddComponent<RigAnimator>();
+                rig.Body = body;
+                AddShadow(go.transform);
+                f.Visual = body;
+                f.Anim = rig;
+            }
+            else
+            {
+                // the painted ninja sheet: drawn walks, cuts and throws, with bones for the rest
+                var visual = CharacterVisual.Create(go.transform, Costume(info.appearance, team));
+                var anim = go.AddComponent<CharacterAnimator>();
+                anim.Visual = visual;
+                f.Visual = visual;
+                f.Anim = anim;
+                AddTeamGear(visual, team);
+            }
             f.Motor = CharacterMotor.Add(go, f.Visual.TotalHeight, 0.3f);
             f.Motor.walkSpeed = f.Loadout.moveSpeed;
             f.Motor.runSpeed = f.Loadout.moveSpeed;
             f.Motor.turnSpeed = 900f;
-            // these tall fighters take longer strides than the lobby's strolling steps
-            f.Anim.StrideScale = 1.35f;
+            // These fighters cover ground fast: long strides keep a drawn walk at a believable cadence
+            // instead of a frantic shuffle. (The ninja sheets' filmed walks step their own measured
+            // stride instead, so the planted foot doesn't slide.)
+            f.Anim.StrideScale = 2f;
             f.Steering = AgentSteering.Add(go, f.Motor);
             f.Steering.StoppingDistance = 0.35f;
-            f.AddTeamGear();
             for (int i = 0; i < f.Loadout.skills.Count && i < 4; i++)
                 if (f.Loadout.skills[i] != null) f.Charges[i] = f.Loadout.skills[i].maxCharges;
             f._guard = CombatFx.GuardShield(go.transform);
@@ -107,9 +157,13 @@ namespace CozyGame.NinjaSamurai
             return f;
         }
 
-        /// <summary>The team's look over the player's own: ninjas wear the painted ninja gi where there is
-        /// one (male), otherwise black (hoodie and pants recolored; skin, hair and eyes stay the player's
-        /// own); samurai fight in their own clothes.</summary>
+        /// <summary>Female samurai fight as the rig in samurai armor; everyone else is painted.</summary>
+        public static bool UsesRig(CharacterAppearance look, Team team) =>
+            team == Team.Samurai && CharacterOptions.GenderOf(look ?? new CharacterAppearance()) == Gender.Female;
+
+        /// <summary>The player's painted look for the team (fighter and portraits): ninjas in the ninja gi;
+        /// male samurai in the same gi with a red lacquered samurai mask and red headband; female
+        /// samurai (a rig in the dojo) in their everyday clothes for portraits.</summary>
         public static CharacterAppearance Costume(CharacterAppearance look, Team team)
         {
             var c = (look ?? new CharacterAppearance()).Clone();
@@ -119,27 +173,35 @@ namespace CozyGame.NinjaSamurai
                 c.clothesBottom = new Color(0.15f, 0.15f, 0.19f);
                 c.outfit = "Ninja";
             }
-            else c.outfit = "";   // samurai fight in their everyday clothes, whatever costume they wear at home
+            else c.outfit = UsesRig(c, team) ? "" : "Ninja/Samurai";
             return c;
         }
 
-        void AddTeamGear()
+        /// <summary>Held blades (and a black headband where the painted gi doesn't draw its own):
+        /// a short ninjato for ninjas, a long katana and a crested kabuto for samurai.</summary>
+        static void AddTeamGear(CharacterVisual visual, Team team)
         {
-            // Illustrated gear: a headband and short ninjato for ninjas; samurai keep their own clothes and carry a katana.
-            var hand = Visual.HandR;
-            if (Team == Team.Ninja)
+            if (team == Team.Ninja)
             {
-                var cloth = new Color(0.1f, 0.1f, 0.13f);   // black headband (the painted gi has its own)
-                if (!Visual.People.HasOutfit)
-                    Visual.AddHeadLayer(Gear.Headband(PaperView.Front, cloth), Gear.Headband(PaperView.Side, cloth), Gear.Headband(PaperView.Back, cloth), 60);
-                var blade = Gear.Blade(false);
-                Visual.AttachSprite(hand, blade, Vector2.zero, blade.bounds.size, Color.white, 77);
+                var cloth = new Color(0.1f, 0.1f, 0.13f);
+                visual.AddHeadLayer(Gear.Headband(PaperView.Front, cloth), Gear.Headband(PaperView.Side, cloth), Gear.Headband(PaperView.Back, cloth), 60);
             }
-            else
-            {
-                var blade = Gear.Blade(true);
-                Visual.AttachSprite(hand, blade, Vector2.zero, blade.bounds.size, Color.white, 77);
-            }
+            else Gear.WearHelmet(visual);
+            var blade = Gear.Blade(team == Team.Samurai);
+            visual.AttachSprite(visual.HandR, blade, Vector2.zero, blade.bounds.size, Color.white, 77);
+        }
+
+        static void AddShadow(Transform parent)
+        {
+            var go = new GameObject("Shadow");
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = new Vector3(0f, 0.01f, 0f);
+            go.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            go.transform.localScale = new Vector3(0.46f, 0.26f, 1f);
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = SpriteKit.ShadowBlob;
+            sr.color = new Color(0.1f, 0.16f, 0.16f, 0.3f);
+            sr.sortingOrder = -120;
         }
 
         public bool TryUseSkill(int slot, Vector3 aim)
@@ -252,29 +314,60 @@ namespace CozyGame.NinjaSamurai
                 from.y = 0;
                 if (Vector3.Dot(transform.forward, from) > 0f)
                 {
-                    CombatFx.Hit(Chest + transform.forward * 0.5f, new Color(0.9f, 0.9f, 0.95f), 0.8f);
+                    bool perfect = PerfectGuard;
+                    bool local = IsLocal || attacker.IsLocal;
+                    CombatFx.Hit(Chest + transform.forward * 0.5f, perfect ? new Color(1f, 0.85f, 0.4f) : new Color(0.9f, 0.9f, 0.95f), perfect ? 1.3f : 0.8f);
                     Motor.AddImpulse(knock * 0.25f);
-                    if (!ranged)
+                    var overThem = Vector3.up * (attacker.Visual.TotalHeight + 0.15f);
+                    if (!ranged && perfect)
                     {
-                        attacker.Stun(0.9f);
+                        // a perfect parry: the blade is turned aside, the attacker reels, and a riposte is ready
+                        attacker.Stun(1.3f);
+                        attacker.Motor.AddImpulse(Flat(attacker.transform.position - transform.position).normalized * 7f);
+                        RiposteUntil = Time.time + 1.6f;
                         Match.PlayNear(Sfx.Parry, transform.position);
-                        WorldUI.Instance.Pop(attacker.transform, Vector3.up * (attacker.Visual.TotalHeight + 0.15f), "Parried!", UiKit.GoldColor, 28);
+                        WorldUI.Instance.Pop(attacker.transform, overThem, "COUNTERED!", UiKit.GoldColor, 34);
+                        CombatFx.FloorRing(transform.position, 2f, new Color(1f, 0.85f, 0.4f, 0.9f), 0.35f);
+                        if (local) { Match.Shake(0.22f); Match.HitStop(0.08f); }
                     }
-                    else { WorldUI.Instance.Pop(transform, over, "Blocked", new Color(0.85f, 0.88f, 0.95f), 24, 0.7f); Match.PlayNear(Sfx.Clang, transform.position); }
-                    if (IsLocal || attacker.IsLocal) Match.Shake(0.12f);
+                    else if (!ranged)
+                    {
+                        // a late guard still holds: the attacker is shoved off and briefly off-balance
+                        attacker.Stun(0.45f);
+                        attacker.Motor.AddImpulse(Flat(attacker.transform.position - transform.position).normalized * 5f);
+                        Match.PlayNear(Sfx.Clang, transform.position);
+                        WorldUI.Instance.Pop(attacker.transform, overThem, "Blocked", new Color(0.85f, 0.88f, 0.95f), 26, 0.7f);
+                        if (local) Match.Shake(0.12f);
+                    }
+                    else
+                    {
+                        WorldUI.Instance.Pop(transform, over, perfect ? "Deflected!" : "Blocked", perfect ? UiKit.GoldColor : new Color(0.85f, 0.88f, 0.95f), perfect ? 28 : 24, 0.7f);
+                        Match.PlayNear(perfect ? Sfx.Parry : Sfx.Clang, transform.position);
+                        if (local) Match.Shake(0.08f);
+                    }
                     return false;
                 }
             }
+            // pacing: a pile-on deals a little less with each extra hit, and war-cry resolve softens blows
+            _chain = Time.time < _chainUntil ? _chain + 1 : 0;
+            _chainUntil = Time.time + ChainWindow;
+            damage *= Mathf.Max(ChainFloor, 1f - ChainStep * _chain);
+            if (Resolute) damage *= ResistMult;
+            _lastHurtAt = Time.time;
+            if (HasArmor) knock *= 0.15f;   // unflinching: barely moved
             Hp -= damage;
+            if (attacker != null) Match.DamageDealt[(int)attacker.Team] += damage;
+            if (attacker != null) Match.DamageBySource[(int)attacker.Team, slot >= 0 && slot < 4 ? slot + 1 : 0] += damage;
             Motor.AddImpulse(knock);
             _flashUntil = Time.time + 0.12f;
             Match.PlayNear(damage >= 20f ? Sfx.HitHeavy : Sfx.Hit, transform.position, IsLocal || (attacker != null && attacker.IsLocal) ? 1f : 0.7f);
-            Ult = Mathf.Min(1f, Ult + damage / 220f);
-            if (attacker != null && !attacker.UsingUlt) attacker.Ult = Mathf.Min(1f, attacker.Ult + damage / 110f);
+            // the meter fills from damage dealt (about two knockouts' worth) and a little from damage taken
+            Ult = Mathf.Min(1f, Ult + damage / UltFromTaken);
+            if (attacker != null && !attacker.UsingUlt) attacker.Ult = Mathf.Min(1f, attacker.Ult + damage / UltFromDealt);
             CombatFx.Hit(Chest + Vector3.up * 0.1f, attacker != null && attacker.Team == Team.Ninja ? new Color(0.75f, 0.85f, 1f) : new Color(1f, 0.72f, 0.5f), damage >= 20f ? 1f : 0.75f);
             var numColor = IsLocal ? new Color(1f, 0.45f, 0.42f) : attacker != null && attacker.IsLocal ? new Color(1f, 0.93f, 0.55f) : new Color(1f, 1f, 1f, 0.85f);
             WorldUI.Instance.Pop(transform, over + new Vector3(Random.Range(-0.25f, 0.25f), 0, 0), Mathf.CeilToInt(damage).ToString(), numColor, damage >= 20f ? 34 : 28);
-            if (!Anim.IsPlayingOneShot || Anim.Pose != CharacterPose.Attack) Anim.PlayOneShot(CharacterPose.Stunned, 0.22f);
+            if (!HasArmor && (!Anim.IsPlayingOneShot || Anim.Pose != CharacterPose.Attack)) Anim.PlayOneShot(CharacterPose.Stunned, 0.22f);
             if (attacker != null)
             {
                 attacker.LandedHit(slot);
@@ -321,7 +414,10 @@ namespace CozyGame.NinjaSamurai
             {
                 if (t == null || t.IsDown || IsDown) continue;
                 TrailUntil = Time.time + 0.12f;
+                // behind them, but never through a wall or into a pillar: stop where the walkable floor ends
                 var behind = t.transform.position - t.transform.forward * 1.3f;
+                if (UnityEngine.AI.NavMesh.Raycast(t.transform.position, behind, out var edge, UnityEngine.AI.NavMesh.AllAreas))
+                    behind = Vector3.MoveTowards(edge.position, t.transform.position, 0.15f);
                 CombatFx.Afterimage(this, new Color(0.4f, 0.5f, 1f, 0.7f));
                 Motor.Teleport(behind);
                 var dir = t.transform.position - transform.position;
@@ -372,6 +468,7 @@ namespace CozyGame.NinjaSamurai
 
         public void Stun(float seconds)
         {
+            if (HasArmor || IsDown) return;   // unflinching
             StunUntil = Mathf.Max(StunUntil, Time.time + seconds);
             Anim.PlayOneShot(CharacterPose.Stunned, seconds);
             WorldUI.Instance.Float(transform, Vector3.up * (Visual.TotalHeight + 0.1f), IconKind.Star, UiKit.GoldColor, seconds, 30f);
@@ -383,11 +480,33 @@ namespace CozyGame.NinjaSamurai
             _speedBuffUntil = Time.time + seconds;
         }
 
-        public void StartCharge(float seconds, float damage, float knock, int slot = -1)
+        /// <summary>Slowed (shaken by a war cry): movement is multiplied by <paramref name="mult"/> for a while.</summary>
+        public void Slow(float mult, float seconds)
+        {
+            _slowMult = mult;
+            _slowUntil = Mathf.Max(_slowUntil, Time.time + seconds);
+        }
+
+        /// <summary>Planted in a stance: no walking until then (a heavy wind-up, the iaijutsu draw).</summary>
+        public void Stance(float seconds) => _stanceUntil = Mathf.Max(_stanceUntil, Time.time + seconds);
+
+        /// <summary>Heal (war cry, onigiri), with a green number.</summary>
+        public void Heal(float amount)
+        {
+            if (IsDown) return;
+            float healed = Mathf.Min(amount, MaxHp - Hp);
+            if (healed < 1f) return;
+            Hp += healed;
+            WorldUI.Instance.Pop(transform, Vector3.up * (Visual.TotalHeight + 0.15f), "+" + Mathf.CeilToInt(healed), new Color(0.5f, 1f, 0.6f), 26, 0.8f);
+        }
+
+        /// <summary>A charge: whoever it runs into is hit, stunned, and (if carrying it) loses the crown.</summary>
+        public void StartCharge(float seconds, float damage, float knock, int slot = -1, float stun = 0f)
         {
             _chargeUntil = Time.time + seconds;
             _chargeDamage = damage;
             _chargeKnock = knock;
+            _chargeStun = stun;
             _chargeSlot = slot;
             _chargeHits.Clear();
         }
@@ -412,6 +531,9 @@ namespace CozyGame.NinjaSamurai
         {
             IsDown = false;
             Hp = MaxHp;
+            _chain = 0;
+            RevealedUntil = ResistUntil = ArmorUntil = RiposteUntil = 0f;
+            _slowUntil = 0f;
             Motor.Teleport(Match.SpawnPoint(Team));
             Motor.Frozen = false;
             Anim.Pose = CharacterPose.Idle;
@@ -426,6 +548,12 @@ namespace CozyGame.NinjaSamurai
         {
             Anim.Speed = Motor.Bursting ? 0f : Motor.PlanarSpeed;
             var tint = Time.time < _flashUntil ? new Color(1f, 0.5f, 0.5f) : Time.time < InvulnerableUntil && Time.time >= TrailUntil + 0.1f && !Dodging && !IsDown && !UsingUlt ? new Color(1f, 1f, 1f, 0.55f + 0.35f * Mathf.PingPong(Time.time * 6f, 1f)) : Color.white;
+            // a warm glow while unflinching or ready to riposte; a soft golden pulse under war-cry resolve
+            if (!IsDown && Time.time >= _flashUntil)
+            {
+                if (HasArmor || Time.time < RiposteUntil) tint = Color.Lerp(tint, new Color(1f, 0.78f, 0.45f, tint.a), 0.45f + 0.15f * Mathf.Sin(Time.time * 20f));
+                else if (Resolute) tint = Color.Lerp(tint, new Color(1f, 0.86f, 0.5f, tint.a), 0.18f + 0.12f * Mathf.Sin(Time.time * 6f));
+            }
             // hidden in a bush or smoke: your own side shows see-through; enemies fade out unless you're close
             if (Hidden && !IsDown)
             {
@@ -468,22 +596,32 @@ namespace CozyGame.NinjaSamurai
 
             if (Time.time > _speedBuffUntil) _speedBuff = 1f;
             float mult = _speedBuff;
+            if (Time.time < _slowUntil) mult *= _slowMult;
             if (IsBlocking) mult *= 0.45f;
-            if (CarryingCrown) mult *= 0.75f;
+            if (CarryingCrown) mult *= CrownCarrySpeed;
             if (IsStunned || !Match.Playing || Time.time < _stanceUntil) mult = 0f;
             Motor.SpeedMultiplier = mult;
 
             if (!Anim.IsPlayingOneShot) Anim.Pose = CarryingCrown ? CharacterPose.Carry : CharacterPose.Idle;
+
+            // out of the fight for a moment: health trickles back
+            if (Time.time - _lastHurtAt > RegenDelay && Hp < MaxHp && !CarryingCrown && Match.Playing)
+                Hp = Mathf.Min(MaxHp, Hp + Loadout.regenPerSecond * Time.deltaTime);
 
             if (Time.time < _chargeUntil)
             {
                 foreach (var e in Match.Fighters)
                 {
                     if (e.Team == Team || e.IsDown || _chargeHits.Contains(e)) continue;
-                    if ((e.transform.position - transform.position).magnitude < 1.3f)
+                    if ((e.transform.position - transform.position).magnitude < 1.4f)
                     {
                         _chargeHits.Add(e);
-                        e.TakeHit(this, _chargeDamage, transform.forward * _chargeKnock, _chargeSlot, false);
+                        bool carrier = e.CarryingCrown;
+                        if (!e.TakeHit(this, _chargeDamage, transform.forward * _chargeKnock, _chargeSlot, false)) continue;
+                        if (_chargeStun > 0f) e.Stun(_chargeStun);
+                        CombatFx.Hit(e.Chest, new Color(1f, 0.6f, 0.4f), 1.3f);
+                        if (carrier && !e.IsDown) Match.KnockCrownLoose(e, this, transform.forward);
+                        if (IsLocal || e.IsLocal) { Match.HitStop(0.06f); Match.Shake(0.25f); }
                     }
                 }
             }
@@ -493,10 +631,13 @@ namespace CozyGame.NinjaSamurai
         }
 
         void OnDestroy() { _tag?.Remove(); _bar?.Remove(); }
+
+        static Vector3 Flat(Vector3 v) => new(v.x, 0f, v.z);
     }
 
     static class VectorExt
     {
+
         public static Vector3 WithY(this Vector3 v, float y) => new(v.x, y, v.z);
     }
 }

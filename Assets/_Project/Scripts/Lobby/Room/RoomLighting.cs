@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CozyGame.Characters;
 using CozyGame.Core;
 using UnityEngine;
 
@@ -136,8 +137,51 @@ namespace CozyGame.Lobby
             return sr;
         }
 
+        /// <summary>The scene's color grading (its color filter tints the picture too).</summary>
+        public CozyLookHandle Look;
+
+        static readonly int CharLightId = Shader.PropertyToID("_CozyCharLight");
+        static Material _charMat;
+
+        /// <summary>How much of the light's hue the people shed (1 = all of it): they keep the colors picked
+        /// for them (silver hair stays silver under the lamp) but still darken and brighten with the room,
+        /// with a trace of its warmth or chill left so they sit in it.</summary>
+        const float KeepColors = 0.8f;
+
+        void OnDestroy()
+        {
+            CharacterVisual.SceneMaterial = null;
+            Shader.SetGlobalVector(CharLightId, Vector4.zero);
+        }
+
+        /// <summary>
+        /// The color that takes the room's tint back off the people: the shade's multiply (at a typical
+        /// spot in the room, half its full strength) times the color filter, then per channel how far
+        /// that is from a grey of the same brightness.
+        /// </summary>
+        void UpdateCharacterLight(Color shade, float strength)
+        {
+            if (_charMat == null) return;
+            const float typical = 0.5f;
+            var m = Color.Lerp(Color.white, shade, strength * typical);
+            var f = Look != null ? Look.Filter : Color.white;
+            var tint = new Vector3(m.r * f.r, m.g * f.g, m.b * f.b);
+            float lum = 0.3f * tint.x + 0.59f * tint.y + 0.11f * tint.z;
+            Vector4 k = Vector4.one;
+            for (int i = 0; i < 3; i++)
+                k[i] = Mathf.Lerp(tint[i], lum, KeepColors) / Mathf.Max(0.05f, tint[i]);
+            Shader.SetGlobalVector(CharLightId, k);
+        }
+
         void Create(IReadOnlyList<LightSource> lights)
         {
+            // The people draw with a shader that can take the room's tint back off them.
+            if (_charMat == null)
+            {
+                var sh = Resources.Load<Shader>("Shaders/CozyCharacterSprite");
+                if (sh != null && sh.isSupported) _charMat = new Material(sh) { name = "CozyCharacterSprite" };
+            }
+            CharacterVisual.SceneMaterial = _charMat;
             if (_pinned == null) RoomPrefs.ApplyTime();   // the player's chosen time of day (Settings > Room)
             ReadPinFromCommandLine();
             // Every mix of lamp light and daylight (the TV and the coffee machine always glow).
@@ -243,6 +287,7 @@ namespace CozyGame.Lobby
             var c = Color.Lerp(offC, onC, lamp01);
             float strength = Mathf.Lerp(offS, onS, lamp01);
             float daylight = 1f - night;
+            UpdateCharacterLight(c, strength);
             for (int lamp = 0; lamp < 2; lamp++)
                 for (int day = 0; day < 2; day++)
                 {

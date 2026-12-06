@@ -17,13 +17,19 @@ namespace CozyGame.Core
         static Sprite Get(string name, Vector4 border, float ppu)
         {
             string key = name + "|" + border + "|" + ppu;
-            if (Cache.TryGetValue(key, out var s)) return s;
+            // (a missing file stays null; a sprite Unity has since destroyed, when a scene changed or
+            // play mode stopped with domain reload off, is made again rather than handed out:
+            // a destroyed sprite isn't null to "??", so the drawn fallback never showed and
+            // images came out as plain squares)
+            if (Cache.TryGetValue(key, out var s) && (s != null || ReferenceEquals(s, null))) return s;
             var tex = Resources.Load<Texture2D>("UI/Kit/" + name);
+            s = null;
             if (tex != null)
             {
                 tex.wrapMode = TextureWrapMode.Clamp;
                 s = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), ppu, 0, SpriteMeshType.FullRect, border);
                 s.name = "kit_" + name;
+                s.hideFlags = HideFlags.DontUnloadUnusedAsset;
             }
             Cache[key] = s;
             return s;

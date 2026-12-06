@@ -17,7 +17,7 @@ namespace CozyGame.Characters
     /// games) and mirrors it to the walking direction.
     /// </summary>
     [DefaultExecutionOrder(500)]
-    public sealed class CharacterVisual : MonoBehaviour
+    public sealed class CharacterVisual : MonoBehaviour, IFigure
     {
         public Transform Paper { get; private set; }
         public PaperBillboard Billboard { get; private set; }
@@ -44,7 +44,7 @@ namespace CozyGame.Characters
 
         SortingGroup _group;
         SpriteRenderer _sprite, _blink, _mouth, _shadow;
-        readonly List<(SpriteRenderer r, Sprite front, Sprite side, Sprite back)> _gear = new();
+        readonly List<(SpriteRenderer r, Sprite front, Sprite side, Sprite back, bool always)> _gear = new();
         PeopleArt.Frame _frame;
         bool _blinking, _talking;
 
@@ -115,22 +115,40 @@ namespace CozyGame.Characters
             var sr = new GameObject(name).AddComponent<SpriteRenderer>();
             sr.transform.SetParent(parent, false);
             sr.sortingOrder = order;
+            if (SceneMaterial != null) sr.sharedMaterial = SceneMaterial;
             return sr;
         }
+
+        /// <summary>Set by a scene whose light tints the whole picture (the lobby): every part drawn from then
+        /// on uses it (the "CozyGame/CharacterSprite" shader, which takes that tint's hue back off the people
+        /// so they keep their chosen colors). Null elsewhere: the default sprite material.</summary>
+        public static Material SceneMaterial;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => SceneMaterial = null;
+
+        /// <summary>Extra turn of the held item (degrees, + tips it back over the shoulder): a sword swing
+        /// on drawn frames that don't paint their own weapon. Set by the animator before each frame.</summary>
+        public float HandSwing;
 
         /// <summary>Show a frame (from People.Anims) with optional closed eyes / open mouth.</summary>
         public void Show(PeopleArt.Frame frame, bool blink, bool talking)
         {
             if (frame == null || _sprite == null) return;
+            if (_puppetRoot != null && _puppetRoot.gameObject.activeSelf) { _puppetRoot.gameObject.SetActive(false); _sprite.enabled = true; }
             _frame = frame;
             _blinking = blink;
             _talking = talking;
             _sprite.sprite = frame.Sprite;
             Head.localPosition = frame.Head;
+            Head.localRotation = Quaternion.identity;
             HandR.localPosition = frame.Hand;
-            HandR.localRotation = Quaternion.Euler(0f, 0f, frame.HandAngle);
-            var v = View;
-            bool face = v != PaperView.Back;
+            HandR.localRotation = Quaternion.Euler(0f, 0f, frame.HandAngle + HandSwing);
+            // painted outfit frames draw their own headband, and painted moves their own weapon
+            if (HandR.gameObject.activeSelf == frame.OwnWeapon) HandR.gameObject.SetActive(!frame.OwnWeapon);
+            foreach (var g in _gear) if (g.r != null) g.r.enabled = g.always || !frame.OwnHeadgear;
+            var v = frame.DrawnView ?? View;
+            bool face = v != PaperView.Back && !frame.NoFace;
             _blink.enabled = blink && face;
             if (_blink.enabled) _blink.sprite = v == PaperView.Side ? People.BlinkSide : People.BlinkFront;
             _mouth.enabled = talking && face;
@@ -138,14 +156,90 @@ namespace CozyGame.Characters
             foreach (var g in _gear) g.r.sprite = v == PaperView.Side ? g.side : v == PaperView.Back ? g.back : g.front;
         }
 
+        // ---------------- boned moves (PeopleArt.Puppet) ----------------
+
+        Transform _puppetRoot, _upL, _foreL, _upR, _foreR;
+        SpriteRenderer _pBody, _pUpL, _pForeL, _pUpR, _pForeR;
+        PeopleArt.Puppet _puppet;
+
+        /// <summary>Whether the last thing shown was a boned pose.</summary>
+        public bool ShowingPuppet => _puppetRoot != null && _puppetRoot.gameObject.activeSelf;
+
+        /// <summary>
+        /// Show the painted figure cut into body and arms, posed: the arms turn at the shoulders and
+        /// elbows, the held weapon follows the right hand, and the whole figure can lean or lie down.
+        /// </summary>
+        public void ShowPuppet(PeopleArt.Puppet p, in PuppetPose pose)
+        {
+            if (p == null || _sprite == null) return;
+            if (_puppetRoot == null)
+            {
+                _puppetRoot = Node("Puppet", Body);
+                _pBody = Part(_puppetRoot, "PBody", 50);
+                _upL = Node("UpperL", _puppetRoot); _foreL = Node("ForeL", _upL);
+                _upR = Node("UpperR", _puppetRoot); _foreR = Node("ForeR", _upR);
+                _pUpL = Part(_upL, "Sprite", 52); _pForeL = Part(_foreL, "Sprite", 53);
+                _pUpR = Part(_upR, "Sprite", 54); _pForeR = Part(_foreR, "Sprite", 55);
+                foreach (var part in new[] { _pBody, _pUpL, _pForeL, _pUpR, _pForeR }) part.color = _sprite.color;
+            }
+            if (_puppet != p)
+            {
+                _puppet = p;
+                _pBody.sprite = p.Body;
+                _pUpL.sprite = p.L.Upper; _pForeL.sprite = p.L.Fore;
+                _pUpR.sprite = p.R.Upper; _pForeR.sprite = p.R.Fore;
+                _upL.localPosition = p.L.Shoulder; _foreL.localPosition = p.L.Elbow - p.L.Shoulder;
+                _upR.localPosition = p.R.Shoulder; _foreR.localPosition = p.R.Elbow - p.R.Shoulder;
+            }
+            _frame = p.Source;
+            _sprite.enabled = false;
+            if (!_puppetRoot.gameObject.activeSelf) _puppetRoot.gameObject.SetActive(true);
+            _puppetRoot.localPosition = new Vector3(0f, pose.Lift, 0f);
+            _puppetRoot.localRotation = Quaternion.Euler(0f, 0f, pose.Lean);
+            _upL.localRotation = Quaternion.Euler(0f, 0f, pose.L1); _foreL.localRotation = Quaternion.Euler(0f, 0f, pose.L2);
+            _upR.localRotation = Quaternion.Euler(0f, 0f, pose.R1); _foreR.localRotation = Quaternion.Euler(0f, 0f, pose.R2);
+            // arms reaching away from the camera go behind the body
+            _pUpL.sortingOrder = pose.LBehind ? 46 : 52; _pForeL.sortingOrder = pose.LBehind ? 47 : 53;
+            _pUpR.sortingOrder = pose.RBehind ? 44 : 54; _pForeR.sortingOrder = pose.RBehind ? 45 : 55;
+
+            // head and hand points through the bones (in the body's space)
+            var lean = Quaternion.Euler(0f, 0f, pose.Lean);
+            var lift = new Vector3(0f, pose.Lift, 0f);
+            var r = p.R;
+            Vector3 elbow = r.Shoulder + (Vector2)(Quaternion.Euler(0f, 0f, pose.R1) * (r.Elbow - r.Shoulder));
+            Vector3 hand = elbow + Quaternion.Euler(0f, 0f, pose.R1 + pose.R2) * (r.Hand - r.Elbow);
+            Head.localPosition = lean * (Vector3)p.Source.Head + lift;
+            Head.localRotation = lean;   // (head gear tips over with the figure)
+            HandR.localPosition = lean * hand + lift;
+            HandR.localRotation = Quaternion.Euler(0f, 0f, pose.Blade + pose.Lean + HandSwing);
+            if (HandR.gameObject.activeSelf == pose.NoWeapon) HandR.gameObject.SetActive(!pose.NoWeapon);
+            foreach (var g in _gear) if (g.r != null) g.r.enabled = g.always || !p.Source.OwnHeadgear;
+            var view = View;
+            foreach (var g in _gear) g.r.sprite = view == PaperView.Side ? g.side : view == PaperView.Back ? g.back : g.front;
+            _blink.enabled = _mouth.enabled = false;
+            _blinking = _talking = false;
+        }
+
         /// <summary>The renderer showing the current frame (for afterimages).</summary>
         public SpriteRenderer FrameRenderer => _sprite;
+
+        /// <summary>Every sprite drawn right now (frame or puppet parts, gear, held items).</summary>
+        public IEnumerable<SpriteRenderer> Renderers
+        {
+            get
+            {
+                if (Paper == null) yield break;
+                foreach (var r in Paper.GetComponentsInChildren<SpriteRenderer>())
+                    if (r.enabled && r.sprite != null) yield return r;
+            }
+        }
 
         /// <summary>Tint the character (white = as painted); used for a quick flash when hit.</summary>
         public void SetTint(Color c)
         {
             if (_sprite != null) _sprite.color = c;
             foreach (var g in _gear) if (g.r != null) g.r.color = c;
+            if (_pBody != null) foreach (var r in new[] { _pBody, _pUpL, _pForeL, _pUpR, _pForeR }) r.color = c;
         }
 
         /// <summary>Raise the body (seated poses rest the frame's seat point on the seat).</summary>
@@ -168,11 +262,12 @@ namespace CozyGame.Characters
             if (_shadow != null) _shadow.gameObject.SetActive(on);
         }
 
-        /// <summary>Head gear (front / side / back views, pivot at the head center) that follows the head.</summary>
-        public SpriteRenderer AddHeadLayer(Sprite front, Sprite side, Sprite back, int order)
+        /// <summary>Head gear (front / side / back views, pivot at the head center) that follows the head.
+        /// <paramref name="always"/>: worn over painted outfits too (which otherwise draw their own).</summary>
+        public SpriteRenderer AddHeadLayer(Sprite front, Sprite side, Sprite back, int order, bool always = false)
         {
             var sr = Part(Head, "HeadGear", order);
-            _gear.Add((sr, front, side, back));
+            _gear.Add((sr, front, side, back, always));
             if (_frame != null) Show(_frame, _blinking, _talking);
             return sr;
         }
@@ -194,7 +289,11 @@ namespace CozyGame.Characters
         {
             if (Paper == null) return;
             // Keep overlays in step with view changes made by the billboard this frame.
-            if (_frame != null && _gear.Count > 0) foreach (var g in _gear) g.r.sprite = View == PaperView.Side ? g.side : View == PaperView.Back ? g.back : g.front;
+            if (_frame != null && _gear.Count > 0)
+            {
+                var v = (ShowingPuppet ? null : _frame.DrawnView) ?? View;
+                foreach (var g in _gear) g.r.sprite = v == PaperView.Side ? g.side : v == PaperView.Back ? g.back : g.front;
+            }
             Paper.localPosition = Vector3.zero;
         }
     }

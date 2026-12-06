@@ -6,7 +6,7 @@ using UnityEngine;
 namespace CozyGame.Lobby
 {
     /// <summary>
-    /// Anyone in the drawing room: the local player, an NPC friend, or (Phase 5) a remote player.
+    /// Anyone in the drawing room: the local player or an NPC friend.
     /// Owns the character body and handles sitting down and getting up.
     /// </summary>
     public sealed class RoomOccupant : MonoBehaviour

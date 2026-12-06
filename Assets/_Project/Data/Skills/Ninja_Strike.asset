@@ -13,13 +13,18 @@ MonoBehaviour:
   m_Name: Ninja_Strike
   m_EditorClassIdentifier: CozyGame.NinjaSamurai::CozyGame.NinjaSamurai.MeleeSkill
   displayName: Strike
-  description: Quick slash at the enemy in front (steps in to reach). Also cracks the glass cage.
+  description: Quick three-cut combo at the enemy in front (steps in to reach). Also cracks the glass cage.
   cooldown: 0.4
-  damage: 16
+  damage: 14
   range: 2
   arc: 120
   knockback: 3
   cageDamage: 1
   lunge: 1.4
+  finisherMultiplier: 1.6
+  finisherArc: 170
+  finisherStun: 0.35
+  finisherWindup: 0
+  riposteMultiplier: 2
   maxCharges: 0
   hitsPerCharge: 3

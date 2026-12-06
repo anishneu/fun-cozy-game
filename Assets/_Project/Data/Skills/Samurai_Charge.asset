@@ -12,12 +12,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a2d13590f304f174db3025814e711f36, type: 3}
   m_Name: Samurai_Charge
   m_EditorClassIdentifier: CozyGame.NinjaSamurai::CozyGame.NinjaSamurai.ChargeSkill
-  displayName: Charge
-  description: Rush and slam everyone in the way. One use; land 3 hits to earn it back.
+  displayName: Bull Rush
+  description: Rush unflinching and bowl over everyone in the way. They are stunned, a carrier drops the crown, and you stamp at the end. One use; land 3 hits to earn it back.
   cooldown: 1
   speed: 18
   duration: 0.4
-  damage: 22
+  damage: 18
   knockback: 9
+  stun: 0.5
+  slamRadius: 2.4
+  slamDamage: 10
+  slamStun: 0.3
   maxCharges: 1
   hitsPerCharge: 3

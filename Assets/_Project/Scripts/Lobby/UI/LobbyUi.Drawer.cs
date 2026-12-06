@@ -79,21 +79,11 @@ namespace CozyGame.Lobby
 
         // ---------------- Friends ----------------
 
-        /// <summary>A short, stable code for this player (from the player id), e.g. 7F3A-9C21.</summary>
-        static string FriendCode(PlayerProfile p)
-        {
-            var id = (p?.playerId ?? "0000000000000000").ToUpperInvariant();
-            if (id.Length < 8) id = id.PadRight(8, '0');
-            return id.Substring(0, 4) + "-" + id.Substring(4, 4);
-        }
-
-        public static string FriendLink(PlayerProfile p) => "cozycentral://friend/" + FriendCode(p);
-
         void OpenFriends()
         {
             var friends = _dir.Roster.friends.Where(f => f != null).ToList();
             int rows = (friends.Count + 1) / 2;
-            var panel = OpenPanel(new Vector2(1080, 380 + rows * 102));
+            var panel = OpenPanel(new Vector2(1080, 180 + rows * 102));
             var here = _dir.Friends.Where(b => !b.IsLeaving).Select(b => b.Occupant.Id).ToHashSet();
 
             var head = UiKit.HStack(panel, "Head", 12, 0, TextAnchor.MiddleLeft);
@@ -114,29 +104,6 @@ namespace CozyGame.Lobby
             g.constraintCount = 2;
             foreach (var f in friends) FriendRow(grid, f, here.Contains(f.id));
 
-            // share your link
-            var share = UiKit.Panel(panel, "Share", new Color(0.04f, 0.1f, 0.11f, 0.6f), false, 22, false);
-            share.rectTransform.Place(new Vector2(0.5f, 0f), new Vector2(1000, 180), new Vector2(0.5f, 0f), new Vector2(0, 36));
-            var sc = UiKit.VStack(share.transform, "Col", 8, 20, TextAnchor.UpperLeft);
-            sc.GetComponent<RectTransform>().Stretch();
-            var title = UiKit.HStack(sc.transform, "Title", 8, 0, TextAnchor.MiddleLeft);
-            title.childForceExpandWidth = false;
-            UiKit.Icon(title.transform, IconKind.Heart, 24, UiKit.AccentColor);
-            var tt = UiKit.Label(title.transform, "Add me! Share your friend link", 23, TextAnchor.MiddleLeft, UiKit.TextColor);
-            tt.fontStyle = FontStyle.Bold;
-            title.Size(height: 30);
-            var row = UiKit.HStack(sc.transform, "Row", 12, 0, TextAnchor.MiddleLeft);
-            var link = FriendLink(Profile);
-            var field = UiKit.TextInput(row.transform, link, 64, null, "");
-            field.readOnly = true;
-            field.Size(height: 54, flexWidth: 1);
-            UiKit.Button(row.transform, "Copy link", () =>
-            {
-                GUIUtility.systemCopyBuffer = link;
-                Toasts.Show("Friend link copied!", 2f, UiKit.AccentColor, IconKind.Heart);
-            }, 20, UiKit.AccentColor, IconKind.Star).Size(width: 200, height: 50);
-            row.Size(height: 56);
-            UiKit.Label(sc.transform, "Anyone with your link or code " + FriendCode(Profile) + " can add you once online play is switched on.", 17, TextAnchor.MiddleLeft, UiKit.MutedText).Size(height: 24);
             panel.Find("Close")?.SetAsLastSibling();
         }
 

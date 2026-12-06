@@ -31,7 +31,7 @@ namespace CozyGame.NinjaSamurai
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() => Active.Clear();
 
-        public float Heal = 35f, Respawn = 18f;
+        public float Heal = 60f, Respawn = 18f;
         public bool Available => _food.activeSelf;
 
         NinjaSamuraiMatch _match;

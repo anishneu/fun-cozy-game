@@ -15,7 +15,7 @@ MonoBehaviour:
   displayName: Shuriken
   description: Throw a fan of 3 stars. Holds 3 throws; land 2 hits to get one back.
   cooldown: 0.35
-  damage: 10
+  damage: 11
   speed: 17
   maxRange: 16
   color: {r: 0.75, g: 0.78, b: 0.85, a: 1}

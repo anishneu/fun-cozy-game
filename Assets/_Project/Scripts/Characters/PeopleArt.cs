@@ -18,7 +18,7 @@ namespace CozyGame.Characters
     /// (skin tone, hair color, eye color) into its own texture, cached per look.
     /// Frame metadata (Male.txt / Female.txt): name, rect, pivot, pixels per meter, head and hand points.
     /// </summary>
-    public sealed class PeopleArt
+    public sealed partial class PeopleArt
     {
         /// <summary>Reference resolution of the gear art (pixels per meter).</summary>
         public const float Ppu = 170f;
@@ -31,6 +31,18 @@ namespace CozyGame.Characters
             /// <summary>Head center and right hand, in meters from the sprite pivot (unmirrored).</summary>
             public Vector2 Head, Hand;
             public float HandAngle;
+            /// <summary>Drawn from a painted outfit sheet, which draws its own headband: the separate
+            /// head gear hides while it shows.</summary>
+            public bool OwnHeadgear;
+            /// <summary>Drawn with its own weapon (a painted costume: the sword on the back, drawn in
+            /// its cuts and throws): the held weapon hides while it shows.</summary>
+            public bool OwnWeapon;
+            /// <summary>The view the drawing was made from, where it differs from the view the camera
+            /// gives (a three-quarter walk used for walking straight at the camera): the head gear,
+            /// blink and mouth follow it.</summary>
+            public PaperView? DrawnView;
+            /// <summary>The face is turned away or side on: no blink or mouth over it.</summary>
+            public bool NoFace;
         }
 
         public sealed class Anim
@@ -39,6 +51,12 @@ namespace CozyGame.Characters
             public Frame[] FrontFrames, SouthFrames, BackFrames;
             /// <summary>How many steps one pass through the frames covers (walk cycles).</summary>
             public int FrontSteps = 1, SouthSteps = 1, BackSteps = 1;
+            /// <summary>Optional: a walk drawn in every direction (indexed by <see cref="WalkDir"/>), two
+            /// steps per loop; used instead of the per-view frames where the sheet has it.</summary>
+            public Frame[][] Dirs;
+            /// <summary>The frames for the heading where drawn that way, else for the view.</summary>
+            public Frame[] For(PaperView v, WalkDir d) => Dirs != null ? Dirs[(int)d] : For(v);
+            public int StepsFor(PaperView v, WalkDir d) => Dirs != null ? 2 : StepsFor(v);
             public Frame[] For(PaperView v) =>
                 v == PaperView.Back && BackFrames != null ? BackFrames :
                 v == PaperView.Front && SouthFrames != null ? SouthFrames : FrontFrames;
@@ -63,7 +81,14 @@ namespace CozyGame.Characters
         {
             public int W, H;
             public Color32[] Px, Mask, Clothes;
+            /// <summary>Optional: the arm cut for the boned moves (PeopleArt.Puppet) and the samurai
+            /// mask regions (red = the face mask, green = the headband).</summary>
+            public Color32[] Bones, Samurai;
+            /// <summary>"arms" lines: per frame, shoulder / elbow / hand of the left and right arm.</summary>
+            public readonly Dictionary<string, Vector2[]> Arms = new();
             public Color RefHair, RefSkin, RefEye, RefTop, RefBottom;
+            /// <summary>"stride" line: ground covered by one step of the sheet's filmed walks, in meters (0 = none).</summary>
+            public float Stride;
             public readonly Dictionary<string, FrameInfo> Frames = new();
         }
 
@@ -76,6 +101,8 @@ namespace CozyGame.Characters
             var tex = Resources.Load<Texture2D>("Art/People/" + name);
             var mask = Resources.Load<Texture2D>("Art/People/" + name + "Mask");
             var clothes = Resources.Load<Texture2D>("Art/People/" + name + "ClothesMask");
+            var bones = Resources.Load<Texture2D>("Art/People/" + name + "Bones");
+            var samurai = Resources.Load<Texture2D>("Art/People/" + name + "Samurai");
             var meta = Resources.Load<TextAsset>("Art/People/" + name);
             if (tex == null || meta == null)
             {
@@ -87,6 +114,8 @@ namespace CozyGame.Characters
             s.Px = tex.GetPixels32();
             s.Mask = mask != null && mask.width == tex.width && mask.height == tex.height ? mask.GetPixels32() : null;
             s.Clothes = clothes != null && clothes.width == tex.width && clothes.height == tex.height ? clothes.GetPixels32() : null;
+            s.Bones = bones != null && bones.width == tex.width && bones.height == tex.height ? bones.GetPixels32() : null;
+            s.Samurai = samurai != null && samurai.width == tex.width && samurai.height == tex.height ? samurai.GetPixels32() : null;
             foreach (var raw in meta.text.Split('\n'))
             {
                 var line = raw.Trim();
@@ -100,6 +129,22 @@ namespace CozyGame.Characters
                 if (f[0] == "cref")
                 {
                     s.RefTop = Rgb(f[1]); s.RefBottom = Rgb(f[2]);
+                    continue;
+                }
+                if (f[0] == "stride")
+                {
+                    s.Stride = float.Parse(f[1], CultureInfo.InvariantCulture);
+                    continue;
+                }
+                if (f[0] == "arms")
+                {
+                    var pts = new Vector2[6];
+                    for (int k = 0; k < 6; k++)
+                    {
+                        var xy = f[2 + k].Split(',');
+                        pts[k] = new Vector2(float.Parse(xy[0], CultureInfo.InvariantCulture), float.Parse(xy[1], CultureInfo.InvariantCulture));
+                    }
+                    s.Arms[f[1]] = pts;
                     continue;
                 }
                 float F(int i) => float.Parse(f[i], CultureInfo.InvariantCulture);
@@ -132,8 +177,9 @@ namespace CozyGame.Characters
         // A painted outfit (e.g. the male ninja's gi): its frames replace the base frames of the same name.
         Sheet _outfit;
         Texture2D _outfitTex;
-        /// <summary>Whether a painted outfit sheet is drawn (its own headband and gear included).</summary>
-        public bool HasOutfit => _outfit != null;
+
+        /// <summary>Whether this look has an animation of that name (Get falls back to idle).</summary>
+        public bool HasAnim(string name) => _anims.ContainsKey(name);
 
         public readonly bool HiRes;
         public readonly bool Female;
@@ -144,6 +190,9 @@ namespace CozyGame.Characters
         public float HeadRadius => 0.19f;
         /// <summary>Whether the sheet has a pose for sitting on a floor cushion (legs folded up).</summary>
         public bool CanFloorSit => true;
+        /// <summary>Ground covered by one step of the walk frames, in meters, where the walk was filmed
+        /// (measured from the planted foot, so stepping at this length keeps the feet from sliding); else 0.</summary>
+        public float Stride => _outfit != null && _outfit.Stride > 0f ? _outfit.Stride : _sheet.Stride;
 
         Sprite _portrait;
         /// <summary>Head and shoulders, front view (round UI avatars).</summary>
@@ -160,7 +209,9 @@ namespace CozyGame.Characters
         {
             look ??= new CharacterAppearance();
             string key = (hiRes ? "hi:" : "") + JsonUtility.ToJson(look);
-            if (Cache.TryGetValue(key, out var p)) return p;
+            // (made again if Unity has destroyed its texture since: a scene change or play mode
+            // stopping with domain reload off)
+            if (Cache.TryGetValue(key, out var p) && (p._tex != null || ReferenceEquals(p._tex, null))) return p;
             p = new PeopleArt(look, hiRes, key);
             Cache[key] = p;
             return p;
@@ -184,13 +235,17 @@ namespace CozyGame.Characters
             var baseLook = a;
             if (!string.IsNullOrEmpty(a.outfit))
             {
-                var o = LoadSheet((Female ? "Female" : "Male") + a.outfit, true);
+                // "Ninja/Samurai": the ninja sheet worn as a samurai (lacquered face mask, red headband)
+                var parts = a.outfit.Split('/');
+                var o = LoadSheet((Female ? "Female" : "Male") + parts[0], true);
                 if (o.Px != null)
                 {
                     _outfit = o;
+                    _outfitLook = a;
+                    _samurai = parts.Length > 1 && parts[1] == "Samurai" && o.Samurai != null;
                     // The outfit is painted as it is: only hair and skin follow the look
                     // (its eyes stay as drawn, so they match from frame to frame).
-                    _outfitTex = Recolor(o, a, false, "People_" + (Female ? "Female" : "Male") + a.outfit);
+                    _outfitTex = Recolor(o, a, false, "People_" + (Female ? "Female" : "Male") + parts[0], OutfitPixel);
                     // Poses the outfit has no drawing for (sitting, napping...) use the everyday frames
                     // in dark clothes, so the costume doesn't flip back to a bright hoodie.
                     if (a.clothesTop.a < 0.5f || a.clothesBottom.a < 0.5f)
@@ -309,64 +364,98 @@ namespace CozyGame.Characters
             return Color.Lerp(c, Color.white, Mathf.Clamp01((k - 1.12f) * 0.35f));
         }
 
-        Texture2D Recolor(Sheet s, CharacterAppearance a, bool everyday, string texName)
+        /// <summary>
+        /// One sheet pixel in the look's colors: clothing (alpha 0 = keep the outfit as painted) from the
+        /// clothes mask (hoodie red, pants green), then hair / skin / eyes from the mask.
+        /// </summary>
+        static Color32 RecolorPixel(Sheet s, int i, CharacterAppearance a, bool everyday)
         {
-            var px = (Color32[])s.Px.Clone();
-            // Clothing colors (alpha 0 = keep the outfit as painted): hoodie (red mask) and pants (green).
+            Color32 p = s.Px[i];
+            if (p.a == 0) return p;
             bool top = everyday && a.clothesTop.a > 0.5f, bottom = everyday && a.clothesBottom.a > 0.5f;
             if (s.Clothes != null && (top || bottom))
             {
-                for (int i = 0; i < px.Length; i++)
+                var cm = s.Clothes[i];
+                bool isTop = cm.r > 128;
+                if (cm.a != 0 && (isTop ? top : bottom))
                 {
-                    var m = s.Clothes[i];
-                    if (m.a == 0 || px[i].a == 0) continue;
-                    bool isTop = m.r > 128;
-                    if (isTop ? !top : !bottom) continue;
-                    Color src = px[i];
+                    Color src = p;
                     var outc = ClothShade(src, isTop ? s.RefTop : s.RefBottom, isTop ? a.clothesTop : a.clothesBottom);
                     outc.a = src.a;
-                    px[i] = outc;
+                    p = outc;
                 }
             }
-            if (s.Mask != null)
+            if (s.Mask == null) return p;
+            var m = s.Mask[i];
+            if (m.a == 0) return p;
+            Color hair = a.hairColor, skin = a.skinTone, eye = a.eyeColor;
             {
-                Color hair = a.hairColor, skin = a.skinTone, eye = a.eyeColor;
-                for (int i = 0; i < px.Length; i++)
+                Color src = p;
+                Color outc;
+                // Full mask values are hair / skin / eye; partial ones are the outlines and creases
+                // next to them, tinted part of the way so no original color shows around them.
+                float w;
+                if (m.b > 128)
                 {
-                    var m = s.Mask[i];
-                    if (m.a == 0 || px[i].a == 0) continue;
-                    Color src = px[i];
-                    Color outc;
-                    // Full mask values are hair / skin / eye; partial ones are the outlines and creases
-                    // next to them, tinted part of the way so no original color shows around them.
-                    float w;
-                    if (m.b > 128)
-                    {
-                        if (!everyday) continue;
-                        // Blue 129..255 is the pixel's height within its eye (top under the lashes = 129).
-                        outc = EyeShade(src, s.RefEye, eye, (m.b - 129) / 126f); w = 1f;
-                    }
-                    else if (m.r >= m.g && m.r > 0) { outc = HairShade(src, s.RefHair, hair); w = m.r / 255f; }
-                    else if (m.g > 0) { outc = SkinShade(src, s.RefSkin, skin); w = m.g / 255f; }
-                    else continue;
-                    // Outlines and creases take the color's hue but stay as dark as they were drawn
-                    // (white or blond hair would otherwise turn its outline into light specks).
-                    if (w < 0.99f)
-                    {
-                        float cap = Lum(src) * 1.2f + 0.05f, lo = Lum(outc);
-                        // Skin lines stay clearly darker than the skin itself (deep tones included).
-                        if (m.g > m.r) cap = Mathf.Min(cap, Mathf.Max(Lum(src) * 0.6f, Lum(skin) * 0.55f));
-                        // Light hair draws its own lines in a soft mid-tone rather than near-black.
-                        else cap = Mathf.Max(cap, Lum(hair) * 0.42f);
-                        if (lo > cap) outc = new Color(outc.r * cap / lo, outc.g * cap / lo, outc.b * cap / lo);
-                    }
-                    // Soft edge pixels blend toward the original so outlines stay crisp.
-                    if (src.a < 0.99f) w *= src.a;
-                    outc = Color.Lerp(src, outc, w);
-                    outc.a = src.a;
-                    px[i] = outc;
+                    if (!everyday) return p;
+                    // Blue 129..255 is the pixel's height within its eye (top under the lashes = 129).
+                    outc = EyeShade(src, s.RefEye, eye, (m.b - 129) / 126f); w = 1f;
                 }
+                else if (m.r >= m.g && m.r > 0) { outc = HairShade(src, s.RefHair, hair); w = m.r / 255f; }
+                else if (m.g > 0) { outc = SkinShade(src, s.RefSkin, skin); w = m.g / 255f; }
+                else return p;
+                // Outlines and creases take the color's hue but stay as dark as they were drawn
+                // (white or blond hair would otherwise turn its outline into light specks).
+                if (w < 0.99f)
+                {
+                    float cap = Lum(src) * 1.2f + 0.05f, lo = Lum(outc);
+                    // Skin lines stay clearly darker than the skin itself (deep tones included).
+                    if (m.g > m.r) cap = Mathf.Min(cap, Mathf.Max(Lum(src) * 0.6f, Lum(skin) * 0.55f));
+                    // Light hair draws its own lines in a soft mid-tone rather than near-black.
+                    else cap = Mathf.Max(cap, Lum(hair) * 0.42f);
+                    if (lo > cap) outc = new Color(outc.r * cap / lo, outc.g * cap / lo, outc.b * cap / lo);
+                }
+                // Soft edge pixels blend toward the original so outlines stay crisp.
+                if (src.a < 0.99f) w *= src.a;
+                outc = Color.Lerp(src, outc, w);
+                outc.a = src.a;
+                return outc;
             }
+        }
+
+        bool _samurai;
+        static readonly Color Lacquer = new(0.78f, 0.13f, 0.09f),
+            Gi = new(0.2f, 0.25f, 0.46f), Hakama = new(0.5f, 0.09f, 0.11f);
+
+        /// <summary>
+        /// A pixel of the painted outfit in this look: hair and skin recolored; worn as a samurai, the
+        /// cloth face mask becomes a glossy red lacquer mask (menpo), the jacket an indigo gi and the
+        /// trousers a deep red hakama (the belt, wrist guards and boots stay dark), keeping the painted
+        /// folds and shading. The ninja headband comes off (the kabuto goes on instead): its band takes
+        /// the hair color under the helmet and its tails are gone. The regions come from
+        /// "&lt;Sheet&gt;Samurai.png": R mask, G 255 headband / 128 erased (tails), B 255 gi / 128 hakama.
+        /// </summary>
+        Color32 OutfitPixel(int i)
+        {
+            var p = RecolorPixel(_outfit, i, _outfitLook, false);
+            if (!_samurai || p.a == 0) return p;
+            var r = _outfit.Samurai[i];
+            if (r.a == 0) return p;
+            if (r.g > 64 && r.g <= 192) return default;
+            Color src = _outfit.Px[i];
+            var c = r.r > 128 ? Shade(src, _outfit.RefTop, Lacquer, 2.2f)
+                : r.g > 192 ? Shade(src, _outfit.RefTop, _outfitLook.hairColor, 0.5f)
+                : r.b > 192 ? Shade(src, _outfit.RefTop, Gi, 0.3f)
+                : r.b > 64 ? Shade(src, _outfit.RefTop, Hakama, 0.3f)
+                : src;
+            c.a = src.a;
+            return c;
+        }
+
+        Texture2D Recolor(Sheet s, CharacterAppearance a, bool everyday, string texName, System.Func<int, Color32> pixel = null)
+        {
+            var px = new Color32[s.Px.Length];
+            for (int i = 0; i < px.Length; i++) px[i] = pixel != null ? pixel(i) : RecolorPixel(s, i, a, everyday);
             var tex = new Texture2D(s.W, s.H, TextureFormat.RGBA32, true)
             {
                 // Bilinear with a slight negative mip bias: the full-resolution art is used whenever the
@@ -395,6 +484,12 @@ namespace CozyGame.Characters
             return new Frame { Sprite = sprite, Head = (f.Head - origin) / f.Ppm, Hand = (f.Hand - origin) / f.Ppm };
         }
 
+        static Frame Copy(Frame f) => new Frame
+        {
+            Sprite = f.Sprite, Head = f.Head, Hand = f.Hand, HandAngle = f.HandAngle,
+            OwnHeadgear = f.OwnHeadgear, OwnWeapon = f.OwnWeapon, DrawnView = f.DrawnView, NoFace = f.NoFace,
+        };
+
         Frame MakeFrame(string name)
         {
             var tex = _tex;
@@ -403,7 +498,14 @@ namespace CozyGame.Characters
             var sprite = Sprite.Create(tex, f.Rect, new Vector2(f.Pivot.x / f.Rect.width, f.Pivot.y / f.Rect.height), f.Ppm, 0, SpriteMeshType.FullRect);
             sprite.name = name;
             _owned.Add(sprite);
-            return new Frame { Sprite = sprite, Head = (f.Head - f.Pivot) / f.Ppm, Hand = (f.Hand - f.Pivot) / f.Ppm };
+            bool outfit = tex == _outfitTex;
+            return new Frame
+            {
+                Sprite = sprite, Head = (f.Head - f.Pivot) / f.Ppm, Hand = (f.Hand - f.Pivot) / f.Ppm,
+                // the painted costume carries its sword on the back and draws it in its own cuts,
+                // so a held blade only shows in the boned moves
+                OwnHeadgear = outfit, OwnWeapon = outfit,
+            };
         }
 
         void Build()
@@ -416,25 +518,58 @@ namespace CozyGame.Characters
             var idle = L("idle");
             var backIdle = L("back_idle");
             Set("idle", idle, backIdle);
-            bool Has(string n) => _sheet.Frames.ContainsKey(n);
+            bool Has(string n) => _sheet.Frames.ContainsKey(n) || (_outfit != null && _outfit.Frames.ContainsKey(n));
             Frame[] Or(string n, Frame[] fallback) => Has(n) ? L(n) : fallback;
-            // Stride, passing, stride, passing (two steps per loop).
-            // With a fourth frame the strides alternate (left leg, passing, right leg, passing).
-            // Eight frames (from a video of the walk) where the sheet has them; four or three otherwise.
-            Set("walk", Has("walk8") ? L("walk1", "walk2", "walk3", "walk4", "walk5", "walk6", "walk7", "walk8")
-                    : Has("walk4") ? L("walk1", "walk2", "walk3", "walk4") : L("walk1", "walk2", "walk3", "walk2"),
-                L("back_step1", "back_idle", "back_step2", "back_idle"));
+            // A drawn walk: name1, name2, ... as far as the sheets go (the outfit sheet's own frames
+            // first, so a painted walk of 6, 7 or 8 frames is used whole). Every loop is two steps.
+            string[] Seq(string prefix)
+            {
+                var r = new List<string>();
+                while (Has(prefix + (r.Count + 1))) r.Add(prefix + (r.Count + 1));
+                return r.ToArray();
+            }
+            var sideWalk = Seq("walk");
+            var backWalk = Seq("back_walk");
+            var southWalk = Seq("front_walk");
+            // Fewer than four: stride, passing, stride, passing.
+            Set("walk", sideWalk.Length >= 4 ? L(sideWalk) : L("walk1", "walk2", "walk3", "walk2"),
+                // Walking away: one foot lifted, both down, the other foot lifted, both down.
+                backWalk.Length >= 4 ? L(backWalk) : L("back_step1", "back_idle", "back_step2", "back_idle"));
             _anims["walk"].FrontSteps = 2;
-            // Walking away: one foot lifted, both down, the other foot lifted, both down (two steps).
             _anims["walk"].BackSteps = 2;
+            // A walk filmed all the way round (three-quarter toward, profile, away; a three-quarter away
+            // one where drawn): every heading gets its own loop, the three-quarter one also for straight
+            // at the camera and the away one also for diagonally away where there's no three-quarter one.
+            var profileWalk = Seq("profile_walk");
+            var awayQWalk = Seq("back_qwalk");
+            if (sideWalk.Length >= 8 && profileWalk.Length >= 8 && backWalk.Length >= 8)
+            {
+                Frame[] Drawn(string[] names, PaperView view, bool noFace)
+                {
+                    var r = L(names);
+                    for (int i = 0; i < r.Length; i++) { r[i] = Copy(r[i]); r[i].DrawnView = view; r[i].NoFace = noFace; }
+                    return r;
+                }
+                var toward = Drawn(sideWalk, PaperView.Side, false);
+                var away = Drawn(backWalk, PaperView.Back, true);
+                // straight at the camera: its own front-on walk where the sheet has a long one
+                var front = southWalk.Length >= 12 ? Drawn(southWalk, PaperView.Front, false) : toward;
+                _anims["walk"].Dirs = new[]
+                {
+                    front, toward,
+                    Drawn(profileWalk, PaperView.Side, true),
+                    awayQWalk.Length >= 8 ? Drawn(awayQWalk, PaperView.Back, true) : away,
+                    away,
+                };
+            }
             // Facing the camera (walking toward it), where the sheet has those frames.
             if (Has("front_idle"))
             {
-                _anims["idle"].SouthFrames = L("front_idle");
-                if (Has("front_walk8"))
+                // (a straight front-on standing frame where drawn; "front_idle" stays the boned moves' cut)
+                _anims["idle"].SouthFrames = Has("front_stand") ? L("front_stand") : L("front_idle");
+                if (southWalk.Length >= 4)
                 {
-                    // eight frames over two steps (from a video of the walk)
-                    _anims["walk"].SouthFrames = L("front_walk1", "front_walk2", "front_walk3", "front_walk4", "front_walk5", "front_walk6", "front_walk7", "front_walk8");
+                    _anims["walk"].SouthFrames = L(southWalk);
                     _anims["walk"].SouthSteps = 2;
                 }
                 else if (Has("front_step1") && Has("front_step2"))
@@ -464,6 +599,21 @@ namespace CozyGame.Characters
             Set("dance", Has("cheer") ? L("cheer", "laugh", "cheer", "idle") : L("walk1", "idle", "walk3", "idle"), L("back_step1", "back_idle", "back_step2", "back_idle"));
             Set("attack", L("walk2", "walk1", "walk1"), L("back_step1", "back_step2", "back_step2"));
             Set("throw", L("walk2", "walk1"), L("back_step1", "back_step2"));
+            // Painted moves from the outfit sheet (the ninja gi): one per sword cut of the three-hit combo,
+            // and the shuriken throw. Seen from behind they use the "back_" drawings; the front view
+            // has none, so it shows the three-quarter ones.
+            bool Painted(string n) => _outfit != null && _outfit.Frames.ContainsKey(n);
+            void Move(string anim, params string[] names)
+            {
+                foreach (var n in names) if (!Painted(n)) return;
+                var fr = L(names);
+                var back = System.Array.ConvertAll(names, n => "back_" + n);
+                _anims[anim] = new Anim { FrontFrames = fr, BackFrames = System.Array.TrueForAll(back, Painted) ? L(back) : fr };
+            }
+            Move("attack1", "slash1_a", "slash1_b");
+            Move("attack2", "slash2_a", "slash2_b");
+            Move("attack3", "slash3_a", "slash3_b", "slash3_c");
+            Move("throw", "throw_a", "throw_b", "throw_c", "throw_d");
 
             // Standing height (feet to the top of the hair) as the sheet draws it.
             if (_sheet.Frames.TryGetValue("idle", out var stand))
@@ -472,6 +622,14 @@ namespace CozyGame.Characters
             if (_sheet.Frames.TryGetValue("sit", out var sit))
                 HipHeight = Height - (sit.Rect.height - sit.Pivot.y) / sit.Ppm;
         }
+
+        /// <summary>Worn as a samurai (the "Ninja/Samurai" costume): fighters and portraits add the kabuto.</summary>
+        public bool Samurai => _samurai;
+
+        /// <summary>The portrait's head point in its own pixels (from its center) and its pixels per meter,
+        /// for gear drawn over it.</summary>
+        public Vector2 PortraitHead { get; private set; }
+        public float PortraitPpm { get; private set; } = 100f;
 
         Sprite MakePortrait()
         {
@@ -483,6 +641,8 @@ namespace CozyGame.Characters
             var sp = Sprite.Create(tex, r, new Vector2(0.5f, 0.5f), f.Ppm, 0, SpriteMeshType.FullRect);
             sp.name = "portrait";
             _owned.Add(sp);
+            PortraitHead = new Vector2(f.Head.x - f.Rect.width * 0.5f, f.Head.y - (f.Rect.height - h) - h * 0.5f);
+            PortraitPpm = f.Ppm;
             return sp;
         }
 
