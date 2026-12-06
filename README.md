@@ -1,7 +1,6 @@
 # Cozy Central: A Cozy Lobby with Racing & Dojo Mini-Games
 
 [![Checks](https://github.com/anishneu/fun-cozy-game/actions/workflows/checks.yml/badge.svg)](https://github.com/anishneu/fun-cozy-game/actions/workflows/checks.yml)
-[![Unity build](https://github.com/anishneu/fun-cozy-game/actions/workflows/unity-build.yml/badge.svg)](https://github.com/anishneu/fun-cozy-game/actions/workflows/unity-build.yml)
 ![Unity 6000.6.10f1](https://img.shields.io/badge/Unity-6000.6.10f1-black?logo=unity)
 [![Powered by Claude](https://img.shields.io/badge/Powered%20by-Claude%20Opus%205.5-D97757?logo=claude&logoColor=white)](https://claude.com/claude-code)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
@@ -252,14 +251,13 @@ Look for `[Smoke] DONE ... PASS` in `smoke.log`.
 
 ## Continuous integration
 
-Two GitHub Actions workflows live in [`.github/workflows`](.github/workflows):
+A GitHub Actions workflow lives in [`.github/workflows`](.github/workflows):
 
 | Workflow | Runs on | What it does |
 |---|---|---|
 | [Checks](.github/workflows/checks.yml) | Every push to `main` / `develop` and every pull request | No Unity needed. Every asset and folder under `Assets/` has its `.meta` (and no `.meta` is left without its asset), every build scene exists, links and images in the docs resolve, and no file is near GitHub's size limit. Run it locally with `python .github/scripts/check_project.py`. |
-| [Unity build](.github/workflows/unity-build.yml) | Pushes and pull requests to `main`, or by hand | Builds the Windows player with [GameCI](https://game.ci) and uploads it as the `CozyCentral-Windows` artifact. It needs the `UNITY_LICENSE`, `UNITY_EMAIL` and `UNITY_PASSWORD` repository secrets ([how to get them](https://game.ci/docs/github/activation)); without them it's skipped with a notice instead of failing. |
 
-The smoke test above still runs locally: it needs a GPU for its screenshots.
+There's no Unity build in CI, since that needs a Unity license on the runner. Builds and the smoke test above run locally.
 
 ---
 
@@ -267,7 +265,7 @@ The smoke test above still runs locally: it needs a GPU for its screenshots.
 
 ```
 fun-cozy-game/
-├── .github/               CI workflows (checks, Unity build) and the check script
+├── .github/               CI workflow (checks) and the check script
 ├── Assets/_Project/
 │   ├── Scenes/            Bootstrap, CharacterCreator, Lobby, Kart, NinjaSamurai
 │   ├── Data/              Friends, Items, Skills (ScriptableObject assets)
