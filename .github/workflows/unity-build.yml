@@ -1,0 +1,78 @@
+name: Unity build
+
+# Builds a Windows player with GameCI and uploads it as an artifact.
+# Needs three repository secrets (Settings > Secrets and variables > Actions):
+#   UNITY_LICENSE   contents of your Unity license file (.ulf)
+#   UNITY_EMAIL     your Unity account email
+#   UNITY_PASSWORD  your Unity account password
+# See https://game.ci/docs/github/activation. Without them the build is skipped, not failed.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unity-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  license:
+    name: Check for a Unity license
+    runs-on: ubuntu-latest
+    outputs:
+      available: ${{ steps.check.outputs.available }}
+    steps:
+      - id: check
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+        run: |
+          if [ -n "$UNITY_LICENSE" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::UNITY_LICENSE is not set, so the Unity build is skipped. See the comment at the top of unity-build.yml."
+          fi
+
+  build:
+    name: Build for Windows
+    needs: license
+    if: needs.license.outputs.available == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      # the Unity editor image is large; make room for it on the runner
+      - uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          tool-cache: false
+          large-packages: false
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-StandaloneWindows64-${{ hashFiles('Packages/packages-lock.json', 'ProjectSettings/ProjectVersion.txt') }}-${{ hashFiles('Assets/**/*.meta') }}
+          restore-keys: |
+            Library-StandaloneWindows64-${{ hashFiles('Packages/packages-lock.json', 'ProjectSettings/ProjectVersion.txt') }}-
+            Library-StandaloneWindows64-
+
+      - uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: auto   # read from ProjectSettings/ProjectVersion.txt
+          targetPlatform: StandaloneWindows64
+          buildName: CozyCentral
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CozyCentral-Windows
+          path: build/StandaloneWindows64
+          retention-days: 14

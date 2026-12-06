@@ -1,5 +1,11 @@
 # Cozy Central: A Cozy Lobby with Racing & Dojo Mini-Games
 
+[![Checks](https://github.com/anishneu/fun-cozy-game/actions/workflows/checks.yml/badge.svg)](https://github.com/anishneu/fun-cozy-game/actions/workflows/checks.yml)
+[![Unity build](https://github.com/anishneu/fun-cozy-game/actions/workflows/unity-build.yml/badge.svg)](https://github.com/anishneu/fun-cozy-game/actions/workflows/unity-build.yml)
+![Unity 6000.6.10f1](https://img.shields.io/badge/Unity-6000.6.10f1-black?logo=unity)
+[![Powered by Claude](https://img.shields.io/badge/Powered%20by-Claude%20Opus%205.5-D97757?logo=claude&logoColor=white)](https://claude.com/claude-code)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
 > **Status:** ✅ Complete. A finished single-player game, playable from start to finish: character creator → lobby → both mini-games → back to the lobby.
 
 Cozy Central is a cozy 2.5D game made in Unity. You hang out in a painted living room while friends come and go. They chat, drink coffee, nap on the sofa, comment on the weather and pet the cat. When it's game night, you pick a game on the TV and play one of two 3D mini-games: **Alpine Racing** (kart racing) or **Covet the Crown** (ninjas vs samurai). Your character is the same everywhere.
@@ -8,7 +14,7 @@ Cozy Central is a cozy 2.5D game made in Unity. You hang out in a painted living
 
 **Author:** Anish Kuila
 
-**Powered by Claude:** built with [Claude Code](https://claude.com/claude-code), Anthropic's AI coding assistant (Claude Opus).
+**Powered by Claude:** built with [Claude Code](https://claude.com/claude-code), Anthropic's AI coding assistant (Claude Opus 5.5).
 
 **Play it:** open the project in Unity and press Play (see [Quickstart](#quickstart)).
 
@@ -36,6 +42,7 @@ Cozy Central is a cozy 2.5D game made in Unity. You hang out in a painted living
 - [Controls reference](#controls-reference)
 - [Tuning (no code needed)](#tuning-no-code-needed)
 - [Automated smoke test](#automated-smoke-test)
+- [Continuous integration](#continuous-integration)
 - [Project structure](#project-structure)
 - [Status](#status)
 - [Limitations](#limitations)
@@ -243,10 +250,24 @@ Look for `[Smoke] DONE ... PASS` in `smoke.log`.
 
 ---
 
+## Continuous integration
+
+Two GitHub Actions workflows live in [`.github/workflows`](.github/workflows):
+
+| Workflow | Runs on | What it does |
+|---|---|---|
+| [Checks](.github/workflows/checks.yml) | Every push to `main` / `develop` and every pull request | No Unity needed. Every asset and folder under `Assets/` has its `.meta` (and no `.meta` is left without its asset), every build scene exists, links and images in the docs resolve, and no file is near GitHub's size limit. Run it locally with `python .github/scripts/check_project.py`. |
+| [Unity build](.github/workflows/unity-build.yml) | Pushes and pull requests to `main`, or by hand | Builds the Windows player with [GameCI](https://game.ci) and uploads it as the `CozyCentral-Windows` artifact. It needs the `UNITY_LICENSE`, `UNITY_EMAIL` and `UNITY_PASSWORD` repository secrets ([how to get them](https://game.ci/docs/github/activation)); without them it's skipped with a notice instead of failing. |
+
+The smoke test above still runs locally: it needs a GPU for its screenshots.
+
+---
+
 ## Project structure
 
 ```
 fun-cozy-game/
+├── .github/               CI workflows (checks, Unity build) and the check script
 ├── Assets/_Project/
 │   ├── Scenes/            Bootstrap, CharacterCreator, Lobby, Kart, NinjaSamurai
 │   ├── Data/              Friends, Items, Skills (ScriptableObject assets)
