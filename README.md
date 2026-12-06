@@ -8,9 +8,21 @@ Cozy Central is a cozy 2.5D game made in Unity. You hang out in a painted living
 
 **Author:** Anish Kuila
 
+**Powered by Claude:** built with [Claude Code](https://claude.com/claude-code), Anthropic's AI coding assistant (Claude Opus).
+
 **Play it:** open the project in Unity and press Play (see [Quickstart](#quickstart)).
 
 > 📖 **Deep dive:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the systems fit together: scene flow, services, the lobby sim, the room labels, and both mini-games.
+
+<p align="center">
+  <img src="docs/media/lobby.gif" width="49%" alt="Friends hanging out in the painted lobby" />
+  <img src="docs/media/kart.gif" width="49%" alt="An Alpine Racing kart race" />
+</p>
+<p align="center">
+  <img src="docs/media/dojo.gif" width="49%" alt="A ninja crossing the dojo toward the crown's glass cage" />
+  <img src="docs/media/ninja_walks.gif" width="49%" alt="The female ninja walking front, three-quarter, side and back" />
+</p>
+<p align="center"><sub>Captured in-game: the lobby, a race, a dojo round, and the ninja's walks in every direction.</sub></p>
 
 ---
 
@@ -52,11 +64,26 @@ Bootstrap ──► Character creator (first launch) ──► Lobby (the drawin
 
 **The lobby** is a painted living room picture with the window glass cut out, so the weather and the time of day show through. Friends arrive through the front door and pick spots: the sofa, the armchair, the TV cushions, the window or the coffee machine. They chat in white speech bubbles, drink coffee, nap, react to your emotes and head home after a while. News from the room (who's at the door, the weather turning) slides into a little feed at the bottom-center. A black bubble over whatever is next to you says what **E** does ("Make coffee", "Talk to Kai"). Toast the cat wanders, naps in the sunbeam and follows you after you pet it. The floor lamp turns on at dusk. A Sleepy meter fills while you hang around, and when it's full you nap on the sofa.
 
+| | |
+|---|---|
+| ![Friends chatting in the lobby](docs/media/lobby.jpg) | ![The lobby on a snowy day](docs/media/lobby_snow.jpg) |
+| ![The character creator](docs/media/creator.jpg) | ![Game night: picking a game on the TV](docs/media/game_night.jpg) |
+
 **Alpine Racing** is a 3-lap kart race against AI drivers. It has drifting with mini-turbos, a rocket start, boost pads, slipstreams, item boxes and kart-to-kart takedowns. The HUD has the standings down the left, a rectangular track map in the bottom-right, a round power-up button under the timer (it pops away when you use it) and the speedometer at the bottom center. Past the finish line, every kart brakes to a stop a short way on and stays parked.
+
+| | |
+|---|---|
+| ![Racing with an item in hand](docs/media/kart_race.jpg) | ![The race results](docs/media/kart_results.jpg) |
 
 **Covet the Crown** has its own look (crimson on charcoal grey, corner-cut plates) and is a team round of ninjas vs samurai in a dojo. Ninjas break a glass cage, grab the crown and carry it to a green gate. Samurai hold out until the 2:30 timer ends. Each side has four skills, a three-hit sword combo, a dodge and an ultimate.
 
+| | | |
+|---|---|---|
+| ![A ninja facing a samurai near the cage](docs/media/dojo.jpg) | ![Choosing a side](docs/media/crown_sides.jpg) | ![The round's results](docs/media/dojo_results.jpg) |
+
 **Your profile** has a banner, a picture (a photo you upload, or your character's head), an About me, and a costume. **Settings** has five tabs (Account, Controls, Room, Audio, General). Every key can be rebound there.
+
+<p align="center"><img src="docs/media/profile.jpg" width="640" alt="The profile window" /></p>
 
 ---
 
@@ -86,8 +113,8 @@ Counted from the code, not estimated:
 
 | Metric | Count |
 |---|---|
-| C# scripts | 116 |
-| Lines of C# | ~21,400 |
+| C# scripts | 124 |
+| Lines of C# | ~24,800 |
 | Assemblies | 7 |
 | Scenes | 5 (Bootstrap, CharacterCreator, Lobby, Kart, NinjaSamurai) |
 | Mini-games | 2 |
@@ -101,7 +128,7 @@ Counted from the code, not estimated:
 | Music tracks | 3 (lobby, racing, crown) |
 | Sound effects | 54 |
 | Settings tabs | 5 |
-| Smoke test screenshots | 32 |
+| Smoke test screenshots | 47 |
 
 ---
 
@@ -174,10 +201,10 @@ Every key can be changed in **Settings > Controls**: double-click a key, press t
 
 | Team | Skills | Ultimate | Goal |
 |---|---|---|---|
-| Ninjas | Strike (cracks the cage), Shuriken (3 stars; 2 hits earn one back), Dash (untouchable burst), Smoke Bomb | **Shadow Flurry:** blink behind up to three enemies and cut each | Break the cage, grab the crown, carry it to a green gate |
-| Samurai | Slash, Block (stops hits, bounces stars, stuns attackers), Charge, War Cry | **Iaijutsu:** a moment in stance, then a great circular cut that stuns | Hold out until the 2:30 timer ends (if the crown is still in play then, up to 30 s of overtime until it's back on its pedestal) |
+| Ninjas | Strike (cracks the cage), Shuriken (3 stars; 2 hits earn one back), Dash (untouchable burst; 3 hits earn it back), Smoke Bomb | **Shadow Flurry:** blink behind up to three enemies and cut each | Break the cage, grab the crown, carry it to a green gate |
+| Samurai | Slash (heavy combo; the third cut cleaves all around), Parry (time it to counter: the attacker reels, your next Slash is a riposte, stars fly back), Bull Rush (bowls everyone over and knocks the crown loose), War Cry (heals and toughens allies, slows enemies and pulls them out of smoke and bushes) | **Iaijutsu:** a moment in stance, then a great circular cut that stuns | Hold out until the 2:30 timer ends (if the crown is still in play then, up to 30 s of overtime until it's back on its pedestal) |
 
-Ninjas fight in the painted ninja costume: the drawn walks, the three cuts of the combo and the shuriken throw come straight from the sheets. Moves the sheets have no drawing for (the guard, the war cry, being dazed, carrying the crown overhead, the charge and getting knocked down) use bones: the painted idle frame is cut into body, upper arms and forearms, which turn at the shoulders and elbows. Male samurai wear the same painted sheet as a samurai: a red lacquered face mask (menpo) painted over the cloth mask and a red headband, with a katana. Female samurai are rigged: your painted head on a jointed body in samurai armor (hakama, chest plate, shoulder guards) in the team color. Ninjas have 170 HP and samurai 230, so a fight takes a few combos. Onigiri around the dojo heal 60. Bushes hide you unless an enemy gets close. Swings lock on to the enemy in front (a red ring marks it).
+Ninjas fight in the painted ninja costume: the walks (the female ninja's are cut from filmed reference strides in all four directions), the three cuts of the combo and the shuriken throw come straight from the sheets. Moves the sheets have no drawing for (the guard, the war cry, being dazed, carrying the crown overhead, the charge and getting knocked down) use bones: the painted idle frame is cut into body, upper arms and forearms, which turn at the shoulders and elbows. Male samurai wear the same painted sheet as a samurai: a red lacquered face mask (menpo) painted over the cloth mask and a red headband, with a katana. Female samurai are rigged: your painted head on a jointed body in samurai armor (hakama, chest plate, shoulder guards) in the team color. Ninjas have 180 HP and samurai 190, so a fight takes a few combos. Onigiri around the dojo heal 60. Bushes hide you unless an enemy gets close. Swings lock on to the enemy in front (a red ring marks it).
 
 After a match: **Play again** (same players and teams, straight into the match) or **Menu** (back to the game's menu, where Back to lobby is).
 
@@ -211,6 +238,7 @@ Look for `[Smoke] DONE ... PASS` in `smoke.log`.
 | Flag | Effect |
 |---|---|
 | `-cozyShots <folder>` | Also save a screenshot of every screen (including the lobby in every weather) |
+| `-cozyClips <folder>` | Also record short clips (lobby, race, dojo) as numbered frames at 15 fps, played at real speed; the README's GIFs come from these |
 | `-cozyEvening 0..1` | Pin the lobby's time of day (0.3 afternoon, 0.6 dusk, 1 night); otherwise it follows your clock |
 
 ---
@@ -232,7 +260,9 @@ fun-cozy-game/
 │       ├── Lobby/         Data, Dialogue, Occupants (friends, player, cat), Room, UI
 │       ├── MiniGames/     Common (match flow, menus, results), Kart, NinjaSamurai
 │       └── Editor/        Setup menu, smoke test entry point
-├── docs/ARCHITECTURE.md
+├── docs/
+│   ├── ARCHITECTURE.md
+│   └── media/             Screenshots and GIFs for this README
 ├── LICENSE
 └── README.md
 ```
